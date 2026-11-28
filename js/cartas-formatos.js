@@ -69,7 +69,7 @@ Object.assign(app, {
     const taller = (p, n) => p == null ? `Taller de ${n} — ` : `Taller de ${n} — promedio ${f1(p)} — ${part(p).toLowerCase()}: `;
     return {
       ESTUDIANTE: this.formatStudentName ? this.formatStudentName(this.clean(e.name)) : this.clean(e.name), RUT: e.rut || '', CURSO: this.courseNameOf ? this.courseNameOf(e) : (e.curso || ''), PROFESOR_JEFE: (this.profJefeOf(e.curso || this.courseNameOf(e)) || '').toUpperCase(),
-      APODERADO: c.apoderado || '', PARENTESCO: c.parentesco || '', TELEFONO: c.telefono || '', CORREO: c.email || '', DIRECCION: e.direccion || c.direccion || '',
+      APODERADO: c.apoderado || '', RUN_APODERADO: c.runApoderado || '', PARENTESCO: c.parentesco || '', TELEFONO: c.telefono || '', CORREO: c.email || '', DIRECCION: e.direccion || c.direccion || '',
       FECHA: `${String(hoy.getDate()).padStart(2, '0')}/${String(hoy.getMonth() + 1).padStart(2, '0')}/${hoy.getFullYear()}`, DIA: String(hoy.getDate()), MES: CF_MESES[hoy.getMonth()], ANIO: String(hoy.getFullYear()),
       INASISTENCIAS: e.asistencia ? String(e.asistencia.inasistencias || 0) : '', ATRASOS: e.asistencia ? String(e.asistencia.atrasos || 0) : '', ASISTENCIA: e.asistencia ? `${String(e.asistencia.real).replace('.', ',')} %` : '____ %', PROMEDIO_GENERAL: calc.pg != null ? f1(calc.pg) : '',
       PARTICIPACION_LENGUAJE: part(pl), PARTICIPACION_MATEMATICA: part(pm), DIA_LENGUAJE: '', DIA_MATEMATICA: '', NIVEL_LENGUAJE: '', NIVEL_MATEMATICA: '', DOCENTE_LENGUAJE: '', DOCENTE_MATEMATICA: '',
@@ -164,6 +164,8 @@ Object.assign(app, {
           let mejor = -1, clave = ''; CLAVES.forEach(([re, k]) => { let x, ult = -1; re.lastIndex = 0; while ((x = re.exec(antes))) ult = x.index; if (ult > mejor) { mejor = ult; clave = k; } });
           if (!clave) CLAVES.forEach(([re, k]) => { re.lastIndex = 0; const x = re.exec(despues); if (x && x.index < 3 && !clave) clave = k; });
           // Sin dato para esta línea: se deja en blanco (marcada) y se sigue con las demás
+          // El RUN que acompaña al apoderado («yo ____ Run: ____») no es el del estudiante
+          if (clave === 'RUT' && /apoderad|\byo\b/.test(this.cfNorm(txt.slice(0, m.index)))) clave = '';
           const v = clave ? D[clave] : ''; this.cfReemplazar(p, m[0], v || m[0].replace(/_/g, '＿'));
         }
         g = 0; while (g++ < 12) { const m = /＿{3,}/.exec(this.cfTextoP(p)); if (!m) break; this.cfReemplazar(p, m[0], '_'.repeat(m[0].length)); }
@@ -280,7 +282,7 @@ Object.assign(app, {
     const f = this.cfTodos().find(x => x.id === (h.cartaMeta && h.cartaMeta.formato)), s = State.rawStudents.find(x => sameId(x.id, h.studentId));
     if (!f || !s) return toast('No se encontró el formato de esta carta (¿se quitó el formato propio?)', 'error');
     const done = ui.busy('Preparando la carta', '');
-    try { this._cfCambios = 0; const bytes = await this.cfRellenar(await this.cfBytes(f), s); State.cfSalida = { f, salida: [{ s, nombre: this.cfNombreArchivo(f, s), bytes, cambios: this._cfCambios, faltan: this.cfFaltantes(s), registrada: true, texto: await this.cfTextoPlano(bytes) }], registrar: false, curso: '', actual: 0 }; done(); await this.cfMostrarVista(); }
+    try { this._cfCambios = 0; const bytes = await this.cfRellenar(await this.cfBytes(f), s); State.cfSalida = { f, salida: [{ s, nombre: this.cfNombreArchivo(f, s), bytes, cambios: this._cfCambios, faltan: this.cfFaltantes(s), registrada: true, recId: h.id, texto: await this.cfTextoPlano(bytes) }], registrar: false, curso: '', actual: 0 }; done(); await this.cfMostrarVista(); }
     catch (e) { done(); notice({ type: 'error', title: 'No se pudo mostrar la carta', msg: e.message }); }
   },
   /** Editar el texto de una carta registrada y el nombre del apoderado (solo quien la creó o el autor). */
@@ -354,9 +356,11 @@ Object.assign(app, {
     const c = State.cf, f = this.cfTodos().find(x => x.id === c.id); let est = [];
     if (c.modo === 'uno') { if (!c.studentId) { const s = this.studentByLabel(el('cf-est-in')?.value || ''); if (s) c.studentId = String(s.id); } const s = State.rawStudents.find(x => sameId(x.id, c.studentId)); if (!s) { toast('Elija un estudiante de la lista', 'error'); return false; } est = [s]; }
     else { est = (c.sel ? [...c.sel] : []).map(id => State.rawStudents.find(x => String(x.id) === id)).filter(Boolean); if (!est.length) { toast('Elija al menos un estudiante', 'error'); return false; } }
+    const guardarFicha = !!(el('cf-guardar-ficha') && el('cf-guardar-ficha').checked); // guardar en la ficha los datos corregidos
     ui.close(); const done = ui.busy('Completando las cartas', `${est.length} estudiante(s)`);
     try {
       const base = await this.cfBytes(f), salida = [];
+      if (guardarFicha && c.modo === 'uno' && c.ov) await this.cfGuardarFicha(est[0], c.ov);
       for (const [i, s] of est.entries()) { el('busy-msg').textContent = `${i + 1} de ${est.length}: ${this.clean(s.name)}`; this._cfCambios = 0; const bytes = await this.cfRellenar(base, s, c.modo === 'uno' ? (c.ov || {}) : {}); salida.push({ s, nombre: this.cfNombreArchivo(f, s), bytes, cambios: this._cfCambios, faltan: this.cfFaltantes(s), registrada: false, texto: await this.cfTextoPlano(bytes) }); }
       await this.cfRegistrar(salida, f); // siempre queda en la lista y en la ficha (pendiente de firma)
       State.cfSalida = { f, salida, registrar: false, curso: c.curso, actual: 0 }; if (State.currentView === 'cartas_fmt') this.renderCartasFmt();
@@ -374,7 +378,7 @@ Object.assign(app, {
         ${multi ? fieldHtml('Estudiante', `<select class="input" onchange="State.cfSalida.actual=+this.value; app.cfMostrarVista()">${S.salida.map((x, i) => `<option value="${i}" ${i === S.actual ? 'selected' : ''}>${esc(this.formatStudentName(this.clean(x.s.name)))}${x.registrada ? ' ✓' : ''}</option>`).join('')}</select>`) : `<p class="modal__msg"><strong>${esc(this.formatStudentName(this.clean(o.s.name)))}</strong> · ${esc(this.courseNameOf(o.s))}</p>`}
         ${o.cambios ? `<p class="note">${ico('check-circle-2')}Se completaron <strong>${o.cambios}</strong> dato(s) con la información cargada del estudiante.</p>` : `<p class="note" data-tone="warn">${ico('alert-triangle')}<span><strong>No se pudo completar automáticamente</strong> este formato (no se reconocieron etiquetas ni líneas en blanco). Puede completarlo a mano en el Word.</span></p>`}
         ${o.texto && !this.cfNorm(o.texto).includes(this.cfNorm(this.clean(o.s.name).split(' ')[0])) ? `<p class="note" data-tone="warn">${ico('alert-triangle')}<span><strong>El nombre del estudiante no aparece en la carta.</strong> Este formato no tiene un espacio reconocible para el nombre: escríbalo en el Word o use las marcas {{ESTUDIANTE}} en el formato.</span></p>` : ''}
-        <details class="subpanel"><summary><strong>Datos usados en la carta</strong>${o.faltan.length ? ` · faltan: ${esc(o.faltan.join(', '))}` : ''}</summary>${this.cfResumenDatos(o.s)}</details>
+        <details class="subpanel" ${o.faltan.length ? 'open' : ''}><summary><strong>Datos usados en la carta</strong>${o.faltan.length ? ` · faltan: ${esc(o.faltan.join(', '))}` : ' · puede corregirlos'}</summary>${this.cfVistaDatosHtml(o)}</details>
         <div class="row-actions"><button type="button" class="btn btn--primary" onclick="app.cfDescargarSalida(${S.actual})">${ico('file-down')}Descargar Word</button>${multi ? `<button type="button" class="btn" onclick="app.cfDescargarSalida('todas')">${ico('files')}Descargar todas (ZIP)</button>` : ''}<button type="button" class="btn" onclick="app.cfImprimirVista()">${ico('printer')}Imprimir</button></div>
         <div class="cf-vista"><div class="doc" id="cf-vista-doc"><p class="muted">Preparando la vista…</p></div></div>
         <p class="muted small">Esta vista muestra el mismo documento Word que se descarga e imprime (encabezado, insignia, tablas y firmas).</p></div>` });

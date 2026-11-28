@@ -95,7 +95,7 @@ Object.assign(app, {
   },
   /** Texto del correo al apoderado, armado con la plantilla (la que se ve y se corrige en Administración → Correos). */
   agendaTextoCorreo(s, ev, ap) {
-    const d = { APODERADO: ap.nombre || 'apoderado(a)', ESTUDIANTE: this.formatStudentName(this.clean(s.name)), CURSO: s.curso || this.courseNameOf(s), FECHA: fmtDate(ev.fecha), HORA: ev.hora || '-',
+    const d = { APODERADO: ap.nombre || 'apoderado(a)', ESTUDIANTE: this.formatStudentName(this.clean(s.name)), CURSO: s.curso || this.courseNameOf(s), FECHA: fmtDate(ev.fecha), FECHA_LARGA: this.correoFechaLarga(ev.fecha), NUEVA_FECHA_LARGA: ev.reag ? this.correoFechaLarga(ev.nf) : '', HORA: ev.hora || '-',
       MOTIVO: ev.motivo ? `, según el motivo informado: ${ev.motivo}` : '', FUNCIONARIO: State.currentUser.name, NUEVA_FECHA: ev.reag ? fmtDate(ev.nf) : '', NUEVA_HORA: ev.nh || '' };
     d.REAGENDA = this.correoRellenar(this.correoTexto(ev.reag ? 'apoderadoReagenda' : 'apoderadoSinReagenda'), d);
     return this.correoRellenar(this.correoTexto('apoderadoNoAsistio'), d);

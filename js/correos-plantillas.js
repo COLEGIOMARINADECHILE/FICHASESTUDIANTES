@@ -16,7 +16,7 @@ Le informamos que la entrevista agendada para el {FECHA} a las {HORA} horas, en 
 
 {REAGENDA}
 
-Su participación es fundamental para acompañar el proceso de {ESTUDIANTE}. Quedamos atentos a su respuesta.
+Su participación es fundamental para acompañar el proceso de {ESTUDIANTE}. Agradecemos su compromiso.
 
 Atentamente,
 **{FUNCIONARIO}**
@@ -25,14 +25,16 @@ Colegio Marina de Chile`
   apoderadoReagenda: {
     t: 'Al apoderado: bloque cuando se reagenda', para: 'apoderado',
     d: 'Se inserta en el correo anterior en {REAGENDA} cuando hay nueva fecha y hora.',
-    texto: `**Nueva fecha y hora**
+    texto: `**Nueva fecha y hora de su entrevista**
 
-La entrevista ha sido reagendada para el {NUEVA_FECHA} a las {NUEVA_HORA} horas. Le solicitamos confirmar su asistencia respondiendo este correo o comunicándose con el colegio.`
+[[cita|{NUEVA_FECHA_LARGA}|{NUEVA_HORA}]]
+
+La entrevista ha sido reagendada. Le solicitamos confirmar su asistencia comunicándose directamente con el colegio, ya que este correo es solo informativo.`
   },
   apoderadoSinReagenda: {
     t: 'Al apoderado: bloque cuando no se reagenda', para: 'apoderado',
     d: 'Se inserta en {REAGENDA} cuando todavía no hay nueva fecha.',
-    texto: 'Le solicitamos comunicarse con el colegio para reagendar la entrevista a la brevedad.'
+    texto: 'Le solicitamos comunicarse directamente con el colegio para reagendar la entrevista a la brevedad (este correo es solo informativo).'
   },
   docenteVispera: {
     t: 'Al docente: aviso del día anterior (17:00)', para: 'docente',
@@ -41,7 +43,11 @@ La entrevista ha sido reagendada para el {NUEVA_FECHA} a las {NUEVA_HORA} horas.
 
 Estimado(a) {FUNCIONARIO}:
 
-Mañana, {FECHA}, tiene una entrevista a las {HORA} horas con el apoderado(a) de {ESTUDIANTE} ({CURSO}). Le avisamos hoy para que pueda organizarse.
+Mañana tiene una entrevista con el apoderado(a) de {ESTUDIANTE} ({CURSO}):
+
+[[cita|{FECHA_LARGA}|{HORA}]]
+
+Le avisamos hoy para que pueda organizarse.
 
 Atentamente,
 Trayectoria Escolar · Colegio Marina de Chile`
@@ -53,7 +59,9 @@ Trayectoria Escolar · Colegio Marina de Chile`
 
 Buenos días, {FUNCIONARIO}:
 
-Le recordamos que hoy, {FECHA}, tiene una entrevista agendada a las {HORA} horas con el apoderado(a) de {ESTUDIANTE} ({CURSO}).
+Le recordamos que hoy tiene una entrevista agendada con el apoderado(a) de {ESTUDIANTE} ({CURSO}):
+
+[[cita|{FECHA_LARGA}|{HORA}]]
 
 Que tenga una excelente jornada.
 
@@ -61,9 +69,15 @@ Atentamente,
 Trayectoria Escolar · Colegio Marina de Chile`
   }
 };
-const CORREO_MUESTRA = { APODERADO: 'María Soto', ESTUDIANTE: 'Juan Pérez González', CURSO: '6° Básico A', FECHA: '15/12/2026', HORA: '08:00', MOTIVO: ', según el motivo informado: problemas de salud', REAGENDA: '', FUNCIONARIO: 'Nombre del funcionario', NUEVA_FECHA: '22/12/2026', NUEVA_HORA: '09:30' };
+const CORREO_MUESTRA = { APODERADO: 'María Soto', ESTUDIANTE: 'Juan Pérez González', CURSO: '6° Básico A', FECHA: '15/12/2026', FECHA_LARGA: 'martes 15 de diciembre de 2026', NUEVA_FECHA_LARGA: 'martes 22 de diciembre de 2026', HORA: '08:00', MOTIVO: ', según el motivo informado: problemas de salud', REAGENDA: '', FUNCIONARIO: 'Nombre del funcionario', NUEVA_FECHA: '22/12/2026', NUEVA_HORA: '09:30' };
 
 Object.assign(app, {
+  /** «2026-12-22» → «martes 22 de diciembre de 2026». */
+  correoFechaLarga(iso) {
+    const d = iso ? new Date(String(iso).slice(0, 10) + 'T12:00:00') : null; if (!d || isNaN(d)) return '';
+    const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'], meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    return `${dias[d.getDay()]} ${d.getDate()} de ${meses[d.getMonth()]} de ${d.getFullYear()}`;
+  },
   correoPuedeEditar() { return hasAccess('acceso_total') || hasAccess('configurar_sistema'); },
   correoTexto(clave) { const o = (State.variables && State.variables.correoPlantillas) || {}; return o[clave] != null && o[clave] !== '' ? o[clave] : CORREO_DEF[clave].texto; },
   correoRellenar(texto, datos) { return String(texto || '').replace(/\{([A-Z_]+)\}/g, (m, k) => (datos[k] != null ? datos[k] : m)); },
@@ -80,13 +94,15 @@ Object.assign(app, {
     const bloques = String(texto || '').replace(/\r/g, '').split(/\n\s*\n/).map(b => {
       const lineas = b.split('\n').filter(l => l.trim() !== ''); if (!lineas.length) return '';
       const titulo = lineas[0].match(/^\*\*(.+)\*\*$/), resto = titulo ? lineas.slice(1) : lineas;
-      return `<div style="margin:0 0 14px">${titulo ? `<h3 style="margin:0 0 8px;font-size:16px;color:${NAVY}">${esc(titulo[1])}</h3>` : ''}${resto.map(l => `<p style="margin:0 0 8px;font-size:14px;line-height:1.55;color:${INK}">${inline(l)}</p>`).join('')}</div>`;
+      return `<div style="margin:0 0 14px">${titulo ? `<h3 style="margin:0 0 8px;font-size:16px;color:${NAVY}">${esc(titulo[1])}</h3>` : ''}${resto.map(l => { const c = l.match(/^\s*\[\[cita\|(.*?)\|(.*?)\]\]\s*$/); return c
+        ? `<div style="margin:6px 0 16px;background:${NAVY};border-radius:14px;padding:18px 20px;text-align:center;border-bottom:5px solid ${GOLD}"><div style="font-size:11px;letter-spacing:1.5px;color:${GOLD};font-weight:bold">FECHA Y HORA</div><div style="font-size:24px;line-height:1.25;font-weight:bold;color:#fff;margin-top:6px">${esc(c[1])}</div><div style="margin-top:10px"><span style="display:inline-block;background:${GOLD};color:${NAVY};font-size:22px;font-weight:bold;padding:5px 20px;border-radius:999px">${esc(c[2])} h</span></div></div>`
+        : `<p style="margin:0 0 8px;font-size:14px;line-height:1.55;color:${INK}">${inline(l)}</p>`; }).join('')}</div>`;
     }).join('');
     return `<div class="correo-prev" style="max-width:560px;margin:0 auto;background:#e9edf3;padding:14px;border-radius:12px;font-family:Arial,Helvetica,sans-serif">
       <div style="background:#fff;border-radius:14px;overflow:hidden">
         <div style="background:${NAVY};padding:18px 22px;display:flex;align-items:center;gap:14px"><img src="img/logo-colegio.png" alt="Insignia del colegio" width="60" height="60" style="width:60px;height:60px;border-radius:30px;background:#fff;border:3px solid ${GOLD};object-fit:contain"><div><div style="color:#fff;font-size:18px;font-weight:bold">Trayectoria Escolar</div><div style="color:#cdd6e6;font-size:13px">Colegio Marina de Chile</div></div></div>
         <div style="padding:20px 24px">${bloques}</div>
-        <div style="background:#f6f3ec;padding:12px 24px;font-size:11px;color:#5b6478">Este mensaje fue enviado por el colegio. Si tiene dudas, responda este correo.</div>
+        <div style="background:#f6f3ec;padding:14px 24px;font-size:12px;line-height:1.5;color:#5b6478"><div style="display:inline-block;background:#fdecea;color:#8a1c1c;font-weight:bold;font-size:12px;padding:6px 12px;border-radius:8px;margin-bottom:8px">NO RESPONDA ESTE CORREO</div><br>Este es un correo automático, solo de envío de información: no se revisa ni se responde. Si necesita comunicarse, hágalo directamente con el colegio.</div>
       </div></div>`;
   },
   /** Administración → Correos: ver cómo queda cada correo y corregir su texto. */
@@ -104,7 +120,7 @@ Object.assign(app, {
   correoEditar(clave) {
     const c = CORREO_DEF[clave];
     ui.modal({ title: c.t, icon: 'pencil', tone: 'warn', size: 'xl', okText: 'Guardar el texto',
-      body: `<div class="stack"><div class="grid-2"><div>${fieldHtml('Texto del correo', `<textarea id="cp-txt" class="input" rows="16" oninput="app.correoVistaEditando(${jsq(clave)})">${esc(this.correoTexto(clave))}</textarea>`)}<p class="muted small">Use <code>**texto**</code> para destacar. Una línea en blanco separa los párrafos. Marcadores: ${(c.texto.match(/\{[A-Z_]+\}/g) || []).filter((x, i, a) => a.indexOf(x) === i).map(x => `<code>${x}</code>`).join(' ')}</p></div>
+      body: `<div class="stack"><div class="grid-2"><div>${fieldHtml('Texto del correo', `<textarea id="cp-txt" class="input" rows="16" oninput="app.correoVistaEditando(${jsq(clave)})">${esc(this.correoTexto(clave))}</textarea>`)}<p class="muted small">Use <code>**texto**</code> para destacar. Una línea en blanco separa los párrafos. La tarjeta destacada de fecha y hora se escribe <code>[[cita|{FECHA_LARGA}|{HORA}]]</code>. Marcadores: ${(c.texto.match(/\{[A-Z_]+\}/g) || []).filter((x, i, a) => a.indexOf(x) === i).map(x => `<code>${x}</code>`).join(' ')}</p></div>
         <div><span class="cell__label">Así se verá</span><div id="cp-prev"></div></div></div></div>`,
       onOk: async () => {
         const txt = el('cp-txt').value.trim(); if (!txt) { toast('El texto no puede quedar vacío', 'error'); return false; }

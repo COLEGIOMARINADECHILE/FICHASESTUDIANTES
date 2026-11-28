@@ -839,6 +839,7 @@ window.app = {
       <div class="panel__head"><h2>${ico('contact')}Contacto del apoderado</h2><div class="row-actions">${links}</div></div>
       <div class="grid-3">
         ${f('contact-apoderado', 'Nombre del apoderado/a', c.apoderado, 'text', 'MARÍA PÉREZ SOTO', 'oninput="this.value=this.value.toUpperCase()"')}
+        ${f('contact-run', 'RUN del apoderado/a', c.runApoderado, 'text', '12.345.678-9')}
         ${f('contact-parentesco', 'Parentesco', c.parentesco, 'text', 'Madre, padre, abuela...')}
         ${f('contact-email', 'Correo electrónico', c.email, 'email', 'correo@ejemplo.cl')}
         ${f('contact-phone', 'Teléfono de contacto', c.telefono, 'tel', '+56 9 1234 5678')}
@@ -850,7 +851,7 @@ window.app = {
   async saveContacto() {
     const email = el('contact-email').value.trim();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast('El correo electrónico no es válido', 'error');
-    const contacto = { apoderado: el('contact-apoderado').value.trim().toUpperCase(), parentesco: el('contact-parentesco').value.trim(), email, telefono: el('contact-phone').value.trim(), telefono2: el('contact-phone2').value.trim(), actualizado: today(), actualizadoPor: State.currentUser.name };
+    const contacto = { apoderado: el('contact-apoderado').value.trim().toUpperCase(), runApoderado: (el('contact-run') ? el('contact-run').value.trim() : ''), parentesco: el('contact-parentesco').value.trim(), email, telefono: el('contact-phone').value.trim(), telefono2: el('contact-phone2').value.trim(), actualizado: today(), actualizadoPor: State.currentUser.name };
     try { await DB.patch('students', State.selectedStudentId, { contacto }); toast('Datos de contacto guardados'); this.renderStudentDetail(); }
     catch (e) { toast(e.message, 'error'); }
   },

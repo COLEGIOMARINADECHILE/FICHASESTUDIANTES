@@ -92,7 +92,7 @@ Object.assign(app, {
     if (!s) return '';
     const D = Object.assign(this.cfDatos(s), (State.cf && State.cf.ov) || {});
     const campos = [['CURSO', 'Curso'], ['PROFESOR_JEFE', 'Profesor(a) jefe'], ['APODERADO', 'Apoderado(a)'], ['RUN_APODERADO', 'RUN del apoderado(a)'], ['PARENTESCO', 'Parentesco'], ['TELEFONO', 'Teléfono'], ['CORREO', 'Correo electrónico'], ['INASISTENCIAS', 'Días de inasistencia'], ['ATRASOS', 'Atrasos'], ['NIVEL_LENGUAJE', 'Nivel DIA Lenguaje (reforzamiento)'], ['NIVEL_MATEMATICA', 'Nivel DIA Matemática (reforzamiento)'], ['DIA_LENGUAJE', 'Día del taller de Lenguaje'], ['DIA_MATEMATICA', 'Día del taller de Matemática'], ['DOCENTE_LENGUAJE', 'Docente de Lenguaje'], ['DOCENTE_MATEMATICA', 'Docente de Matemática']];
-    return `<div class="subpanel cf-ed-datos"><h4>${ico('user-check')}Datos de la carta: se completan solos y puede corregirlos</h4><div class="grid-2">${campos.map(([k, l]) => fieldHtml(l, `<input class="input" value="${esc(D[k] || '')}" placeholder="No cargado en la ficha" oninput="State.cf.ov=State.cf.ov||{}; State.cf.ov['${k}']=this.value">`)).join('')}</div><p class="muted small">Lo que cambie aquí vale solo para esta carta. Para cambiarlo en la ficha del estudiante, edítelo allí.</p></div>`;
+    return `<div class="subpanel cf-ed-datos"><h4>${ico('user-check')}Datos de la carta: se completan solos y puede corregirlos</h4><div class="grid-2">${campos.map(([k, l]) => fieldHtml(l, `<input class="input" value="${esc(D[k] || '')}" placeholder="No cargado en la ficha" oninput="State.cf.ov=State.cf.ov||{}; State.cf.ov['${k}']=this.value">`)).join('')}</div><label class="check"><input type="checkbox" id="cf-guardar-ficha" checked><span><strong>Guardar los datos de contacto en la ficha del estudiante</strong> (apoderado, RUN, parentesco, teléfono y correo): así no hay que volver a escribirlos. Los días de inasistencia, atrasos y los datos del reforzamiento valen solo para esta carta.</span></label></div>`;
   },
   /** Fila de una carta (con sus acciones en iconos: ver, subir carta firmada, acta, editar, eliminar). */
   cfFilaCarta(p) {
@@ -168,6 +168,45 @@ Object.assign(app, {
     if (!ids.length) return toast('Marque al menos un estudiante', 'error');
     State.cf = { id: fid, modo: 'curso', studentId: '', curso, solo: true, sel: new Set(ids), registrar: true };
     this.cfGenerar();
+  },
+  /** Guarda en la ficha del estudiante los datos de contacto corregidos (apoderado, RUN del apoderado, parentesco, teléfono y correo). */
+  async cfGuardarFicha(s, v) {
+    const raw = State.rawStudents.find(x => sameId(x.id, s.id)) || s, c = raw.contacto || {};
+    if (v.CORREO && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.CORREO)) { toast('El correo electrónico no es válido', 'error'); return false; }
+    const map = { APODERADO: 'apoderado', RUN_APODERADO: 'runApoderado', PARENTESCO: 'parentesco', TELEFONO: 'telefono', CORREO: 'email' }, contacto = { ...c };
+    let cambio = false;
+    Object.entries(map).forEach(([k, f]) => { if (v[k] !== undefined && String(v[k]) !== String(c[f] || '')) { contacto[f] = k === 'APODERADO' ? String(v[k]).toUpperCase() : v[k]; cambio = true; } });
+    if (!cambio) return true;
+    contacto.actualizado = today(); contacto.actualizadoPor = State.currentUser.name;
+    try { await DB.patch('students', raw.id, { contacto }); return true; }
+    catch (e) { toast('No se pudo guardar en la ficha: ' + e.message, 'error'); return false; }
+  },
+  /** «Datos usados en la carta» de la vista: se pueden corregir y se guardan en la ficha. */
+  cfVistaDatosHtml(o) {
+    const S = State.cfSalida, D = Object.assign(this.cfDatos(o.s), o.ov || {});
+    const campos = [['APODERADO', 'Apoderado(a)', 1], ['RUN_APODERADO', 'RUN del apoderado(a)', 1], ['PARENTESCO', 'Parentesco', 1], ['TELEFONO', 'Teléfono', 1], ['CORREO', 'Correo electrónico', 1], ['INASISTENCIAS', 'Días de inasistencia (solo esta carta)', 0], ['ATRASOS', 'Atrasos (solo esta carta)', 0]];
+    if (S && S.f && S.f.id === 'reforzamiento') campos.push(['NIVEL_LENGUAJE', 'Nivel DIA Lenguaje (solo esta carta)', 0], ['NIVEL_MATEMATICA', 'Nivel DIA Matemática (solo esta carta)', 0], ['DIA_LENGUAJE', 'Día del taller de Lenguaje', 0], ['DIA_MATEMATICA', 'Día del taller de Matemática', 0], ['DOCENTE_LENGUAJE', 'Docente de Lenguaje', 0], ['DOCENTE_MATEMATICA', 'Docente de Matemática', 0]);
+    return `<div class="cf-vd"><p class="small"><strong>${esc(D.ESTUDIANTE)}</strong> · RUN ${esc(D.RUT || 'no cargado')} · ${esc(D.CURSO)} · Profesor(a) jefe: ${esc(D.PROFESOR_JEFE || 'no cargado')}</p>
+      <div class="grid-2">${campos.map(([k, l, p]) => fieldHtml(l, `<input class="input" data-k="${k}" data-p="${p}" value="${esc(D[k] || '')}" placeholder="No cargado en la ficha">`)).join('')}</div>
+      <p class="muted small">Apoderado, RUN, parentesco, teléfono y correo se guardan en la <strong>ficha del estudiante</strong> y quedan para las próximas cartas y entrevistas: no hay que volver a escribirlos.</p>
+      <div class="row-actions"><button type="button" class="btn btn--primary btn--sm" onclick="app.cfVistaGuardar()">${ico('save')}Guardar en la ficha y actualizar la carta</button></div></div>`;
+  },
+  async cfVistaGuardar() {
+    const S = State.cfSalida; if (!S) return; const o = S.salida[S.actual]; if (!o) return;
+    const per = {}, loc = {};
+    document.querySelectorAll('.cf-vd input').forEach(i => { (i.dataset.p === '1' ? per : loc)[i.dataset.k] = i.value.trim(); });
+    if ((await this.cfGuardarFicha(o.s, per)) === false) return;
+    const done = ui.busy('Actualizando la carta', '');
+    try {
+      const s = State.rawStudents.find(x => sameId(x.id, o.s.id)) || o.s; o.ov = loc;
+      this._cfCambios = 0; const bytes = await this.cfRellenar(await this.cfBytes(S.f), s, loc);
+      o.s = s; o.bytes = bytes; o.cambios = this._cfCambios; o.faltan = this.cfFaltantes(s); o.texto = await this.cfTextoPlano(bytes); o.html = '';
+      if (o.recId) {
+        const h = (State.rawInterventions || []).find(x => sameId(x.id, o.recId));
+        if (h) await DB.patch('interventions', h.id, { background: `**DOCUMENTO OFICIAL:**\n\n${o.texto}\n\n(${S.f.tipoCarta} generada desde el formato «${S.f.t}».${this.actaOf && this.actaOf(h.id) ? ' Firmada y guardada.' : ' Pendiente de firma y de subir el documento firmado.'})`, cartaMeta: { ...(h.cartaMeta || {}), apoderado: this.cfDatos(s).APODERADO || '', editada: today() } });
+      }
+      done(); toast('Datos guardados en la ficha y carta actualizada'); await this.cfMostrarVista();
+    } catch (e) { done(); notice({ type: 'error', title: 'No se pudo actualizar la carta', msg: e.message }); }
   },
   /** Todas las actas guardadas (para encontrar las que están en el estudiante equivocado). */
   actasGuardadasHtml() {
