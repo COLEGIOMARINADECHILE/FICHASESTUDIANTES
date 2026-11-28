@@ -49,7 +49,11 @@ Object.assign(app, {
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; if (d[i + 3] > 30 && !(d[i] > 238 && d[i + 1] > 238 && d[i + 2] > 238)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
         if (x1 > x0 && y1 > y0) { x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 4); x1 = Math.min(w - 1, x1 + 4); y1 = Math.min(h - 1, y1 + 4); const nw = x1 - x0 + 1, nh = y1 - y0 + 1, c2 = document.createElement('canvas'); c2.width = nw; c2.height = nh; c2.getContext('2d').drawImage(c, x0, y0, nw, nh, 0, 0, nw, nh); c = c2; w = nw; h = nh; }
       } catch (e) { /* sin recorte */ }
-      const blob = await new Promise(r => c.toBlob(r, 'image/png')); State.cfLogo = { bytes: new Uint8Array(await blob.arrayBuffer()), w, h };
+      const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+      // Versión JPEG (fondo blanco) para los modelos que guardan la insignia como .jpeg
+      const fondo = document.createElement('canvas'); fondo.width = w; fondo.height = h; const fx = fondo.getContext('2d'); fx.fillStyle = '#ffffff'; fx.fillRect(0, 0, w, h); fx.drawImage(c, 0, 0);
+      const jb = await new Promise(r => fondo.toBlob(r, 'image/jpeg', 0.95));
+      State.cfLogo = { bytes: new Uint8Array(await blob.arrayBuffer()), jpeg: new Uint8Array(await jb.arrayBuffer()), w, h };
     } catch (e) { State.cfLogo = null; }
     return State.cfLogo;
   },
@@ -186,6 +190,7 @@ Object.assign(app, {
   /** Cambia la insignia del Word por la que usa la plataforma, manteniendo su proporción. */
   async cfCambiarInsignia(zip) {
     const logo = await this.cfLogo(); if (!logo) return;
+    let yaPuesto = false; // solo una insignia en el documento: la primera se reemplaza, las demás se quitan
     const parser = new DOMParser(), ser = new XMLSerializer(), NS = { wp: 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing', a: 'http://schemas.openxmlformats.org/drawingml/2006/main', r: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships' };
     for (const rels of Object.keys(zip.files).filter(n => /^word\/_rels\/(document|header\d*|footer\d*)\.xml\.rels$/.test(n))) {
       const parte = 'word/' + rels.split('/').pop().replace('.rels', ''); if (!zip.file(parte)) continue;
@@ -193,8 +198,10 @@ Object.assign(app, {
       [...rdoc.getElementsByTagName('Relationship')].forEach(r => { if (/\/image$/.test(r.getAttribute('Type'))) mapa[r.getAttribute('Id')] = 'word/' + r.getAttribute('Target').replace(/^\.?\//, ''); });
       const doc = parser.parseFromString(await zip.file(parte).async('string'), 'application/xml'); let tocado = false;
       [...doc.getElementsByTagNameNS(NS.a, 'blip')].forEach(b => {
-        const ruta = mapa[b.getAttributeNS(NS.r, 'embed')]; if (!ruta || !/\.png$/i.test(ruta)) return;
-        zip.file(ruta, logo.bytes);
+        const ruta = mapa[b.getAttributeNS(NS.r, 'embed')]; if (!ruta || !/\.(png|jpe?g)$/i.test(ruta)) return;
+        if (yaPuesto) { let dr = b; while (dr && dr.localName !== 'drawing') dr = dr.parentNode; if (dr && dr.parentNode) { dr.parentNode.removeChild(dr); tocado = true; } return; }
+        yaPuesto = true;
+        zip.file(ruta, /jpe?g$/i.test(ruta) ? logo.jpeg : logo.bytes);
         let cont = b.parentNode; while (cont && !['inline', 'anchor'].includes(cont.localName)) cont = cont.parentNode; if (!cont) return;
         const ext = [...cont.getElementsByTagNameNS(NS.wp, 'extent')][0]; if (!ext) return;
         const cx0 = parseInt(ext.getAttribute('cx')), enEncabezado = /header/.test(parte); let cx = cx0 < 800000 ? 1000000 : cx0, cy = Math.round(cx * logo.h / logo.w);
