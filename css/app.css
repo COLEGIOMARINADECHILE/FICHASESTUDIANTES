@@ -2002,3 +2002,11 @@ button.asj-chip{cursor:pointer;font:inherit}button.asj-chip:hover{filter:brightn
 /* Vista fiel de la carta: se ve completa, con un solo desplazamiento */
 .cf-vista .docx-wrapper{padding:4px 0!important;background:transparent!important}
 .cf-vista .docx-wrapper>section.docx{margin:0 auto 12px!important;box-shadow:0 1px 6px rgba(0,0,0,.28)!important}
+
+/* Cartas por curso, sugeridos plegables y vista previa de correos */
+.cf-curso{margin:8px 0}.cf-curso>summary{cursor:pointer;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cf-filtro{align-items:flex-end;margin:6px 0 10px}
+.cf-sug-main>summary{cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;list-style:none}
+.cf-sug-main>summary h2{margin:0}
+.icon-btn--accent{background:#fff3cf;border-color:#e3b341;color:#172f57}
+.correo-prev-wrap{margin:10px 0;overflow:auto}

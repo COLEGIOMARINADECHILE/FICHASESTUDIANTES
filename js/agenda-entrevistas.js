@@ -54,15 +54,16 @@ Object.assign(app, {
   },
   async agendaAsistio(id) {
     const h = (State.rawInterventions || []).find(x => sameId(x.id, id)); if (!h) return;
+    // El formulario se abre al instante; el estado de la agenda se guarda en segundo plano
     ui.close();
-    await DB.patch('interventions', h.id, { agenda: { ...h.agenda, estado: 'asistio', realizadaEl: today() } });
-    await DB.load().catch(() => {});
     this.openInterviewForm(h.studentId, {});
+    DB.patch('interventions', h.id, { agenda: { ...h.agenda, estado: 'asistio', realizadaEl: today() } }).catch(e => toast('No se pudo actualizar la agenda: ' + e.message, 'error'));
   },
   agendaNoAsistio(id) {
     const h = (State.rawInterventions || []).find(x => sameId(x.id, id)); if (!h) return;
     const s = State.rawStudents.find(x => sameId(x.id, h.studentId)); if (!s) return;
     const a = h.agenda, ap = this.agendaApoderado(s);
+    State.agNoAs = { a, s, ap };
     ui.modal({ title: 'El apoderado no asistió', icon: 'user-x', tone: 'warn', size: 'md', okText: 'Registrar',
       body: `<div class="stack">
         <p class="modal__msg">Entrevista de <strong>${esc(this.formatStudentName(this.clean(s.name)))}</strong> del ${fmtDate(a.fecha)} a las ${esc(a.hora || '-')}.</p>
@@ -70,10 +71,12 @@ Object.assign(app, {
         <label class="check"><input type="checkbox" id="na-reag" onchange="el('na-reag-box').hidden=!this.checked"><span><strong>Se reagendó la entrevista</strong></span></label>
         <div id="na-reag-box" class="grid-2" hidden>${fieldHtml('Nueva fecha', `<input id="na-fecha" type="date" class="input" min="${today()}">`)}${fieldHtml('Nueva hora', '<input id="na-hora" type="time" class="input" value="08:00">')}</div>
         <label class="check"><input type="checkbox" id="na-mail" ${ap.email ? 'checked' : 'disabled'}><span>Enviar correo al apoderado${ap.email ? ` (${esc(ap.email)})` : ' · no hay correo registrado en la ficha'}</span></label>
+        <details class="subpanel"><summary><strong>Ver cómo se verá el correo y corregirlo</strong></summary><p class="muted small">Se arma con lo que escribió arriba. Puede cambiar el texto antes de enviarlo.</p><div class="row-actions"><button type="button" class="btn btn--sm" onclick="app.agendaCorreoVista()">${ico('refresh-cw')}Armar y ver el correo</button></div><textarea id="na-mail-txt" class="input" rows="9" oninput="app.agendaCorreoPrev()" placeholder="Pinche «Armar y ver el correo»"></textarea><div id="na-mail-prev"></div></details>
         <p class="note">${ico('info')}<span>Esta entrevista queda contada como realizada por usted, aunque el apoderado no haya asistido.</span></p></div>`,
       onOk: async () => {
         const motivo = el('na-motivo').value.trim(), reag = el('na-reag').checked, nf = el('na-fecha').value, nh = el('na-hora').value;
         if (reag && (!nf || !nh)) { toast('Indique la nueva fecha y hora', 'error'); return false; }
+        const textoMail = el('na-mail-txt') && el('na-mail-txt').dataset.listo ? el('na-mail-txt').value : ''; // el correo corregido por quien envía
         await DB.patch('interventions', h.id, {
           agenda: { ...a, estado: 'no_asistio', motivo, registradaEl: today(), reagendadaA: reag ? { fecha: nf, hora: nh } : null },
           background: `Entrevista no realizada: el apoderado(a) no asistió.${motivo ? ' Motivo informado: ' + motivo + '.' : ''}${reag ? ` Reagendada para el ${fmtDate(nf)} a las ${nh}.` : ''}`
@@ -81,7 +84,7 @@ Object.assign(app, {
         if (reag) await DB.save('interventions', this.agendaRegistro(s.id, s.name, nf, nh, (h.entrevista && h.entrevista.motivo) || '', ap.nombre));
         let correo = false;
         if (el('na-mail').checked && ap.email) {
-          try { await this.agendaEnviarCorreo(s, { fecha: a.fecha, hora: a.hora, motivo, reag, nf, nh }, ap); correo = true; }
+          try { await this.agendaEnviarCorreo(s, { fecha: a.fecha, hora: a.hora, motivo, reag, nf, nh }, ap, textoMail); correo = true; }
           catch (e) { notice({ type: 'warn', title: 'Registro guardado, correo no enviado', msg: e.message }); }
         }
         if (correo) toast('Registrado y correo enviado al apoderado');
@@ -90,23 +93,22 @@ Object.assign(app, {
       } });
     icons();
   },
+  /** Texto del correo al apoderado, armado con la plantilla (la que se ve y se corrige en Administración → Correos). */
   agendaTextoCorreo(s, ev, ap) {
-    const nombre = this.formatStudentName(this.clean(s.name));
-    const reag = ev.reag
-      ? `**Nueva fecha y hora**\n\nLa entrevista ha sido reagendada para el ${fmtDate(ev.nf)} a las ${ev.nh} horas. Le solicitamos confirmar su asistencia respondiendo este correo o comunicándose con el colegio.`
-      : 'Le solicitamos comunicarse con el colegio para reagendar la entrevista a la brevedad.';
-    return [
-      '**Registro de entrevista no realizada**',
-      `Estimado(a) ${ap.nombre || 'apoderado(a)'}:`,
-      `Le informamos que la entrevista agendada para el ${fmtDate(ev.fecha)} a las ${ev.hora || '-'} horas, en relación con ${nombre}, no se realizó por la inasistencia del apoderado(a)${ev.motivo ? `, según el motivo informado: ${ev.motivo}` : ''}. Esta situación queda registrada en la ficha del estudiante.`,
-      reag,
-      `Su participación es fundamental para acompañar el proceso de ${nombre}. Quedamos atentos a su respuesta.`,
-      `Atentamente,\n**${State.currentUser.name}**\nColegio Marina de Chile`
-    ].join('\n\n');
+    const d = { APODERADO: ap.nombre || 'apoderado(a)', ESTUDIANTE: this.formatStudentName(this.clean(s.name)), CURSO: s.curso || this.courseNameOf(s), FECHA: fmtDate(ev.fecha), HORA: ev.hora || '-',
+      MOTIVO: ev.motivo ? `, según el motivo informado: ${ev.motivo}` : '', FUNCIONARIO: State.currentUser.name, NUEVA_FECHA: ev.reag ? fmtDate(ev.nf) : '', NUEVA_HORA: ev.nh || '' };
+    d.REAGENDA = this.correoRellenar(this.correoTexto(ev.reag ? 'apoderadoReagenda' : 'apoderadoSinReagenda'), d);
+    return this.correoRellenar(this.correoTexto('apoderadoNoAsistio'), d);
   },
-  async agendaEnviarCorreo(s, ev, ap) {
+  /** Ventana «No asistió»: arma el correo con lo escrito, lo muestra tal como se verá y permite corregirlo. */
+  agendaCorreoVista() {
+    const c = State.agNoAs; if (!c) return;
+    const ev = { fecha: c.a.fecha, hora: c.a.hora, motivo: el('na-motivo').value.trim(), reag: el('na-reag').checked, nf: el('na-fecha').value, nh: el('na-hora').value };
+    el('na-mail-txt').value = this.agendaTextoCorreo(c.s, ev, c.ap); el('na-mail-txt').dataset.listo = '1'; this.agendaCorreoPrev();
+  },
+  agendaCorreoPrev() { const t = el('na-mail-txt'), p = el('na-mail-prev'); if (t && p) p.innerHTML = this.correoPreviewHtml(t.value); },  async agendaEnviarCorreo(s, ev, ap, textoFinal) {
     if (API.demo) throw new Error('En modo demostración el correo no se envía.');
-    const texto = this.agendaTextoCorreo(s, ev, ap);
+    const texto = textoFinal && textoFinal.trim() ? textoFinal : this.agendaTextoCorreo(s, ev, ap);
     const asunto = ev.reag ? 'Entrevista no realizada y reagendada' : 'Entrevista no realizada: registro del colegio';
     const logoUrl = new URL('img/logo-colegio.png', location.href).href;
     return API.call('enviarEntrevistaCorreo', { to: ap.email, nombre: ap.nombre, asunto, texto, logoUrl, pageUrl: '', studentId: s.id });
@@ -134,4 +136,28 @@ Object.assign(app, {
     const s = this.getStudent(p.dataset.student), sc = p.querySelector('.iv-scroll');
     if (s && sc && !sc.querySelector('[data-agenda]')) { sc.insertAdjacentHTML('afterbegin', `<div data-agenda>${this.agendaPanelHtml(s)}</div>`); icons(); }
   };
+})();
+
+// ---------- Aviso en la portada: entrevistas de hoy (y las de mañana a primera hora) ----------
+Object.assign(app, {
+  agendaAvisoPortada() {
+    if (State._agAviso || !State.currentUser) return;
+    const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const hoy = ymd(new Date()), m = new Date(); m.setDate(m.getDate() + 1); const manana = ymd(m);
+    const mias = (State.rawInterventions || []).filter(h => h.agenda && h.agenda.estado === 'agendada' && sameId(h.professionalId, State.currentUser.id));
+    const deHoy = mias.filter(h => h.agenda.fecha === hoy).sort((a, b) => String(a.agenda.hora).localeCompare(String(b.agenda.hora)));
+    const temprano = mias.filter(h => h.agenda.fecha === manana && String(h.agenda.hora || '99') <= '09:00').sort((a, b) => String(a.agenda.hora).localeCompare(String(b.agenda.hora)));
+    if (!deHoy.length && !temprano.length) return;
+    State._agAviso = true;
+    const fila = h => { const s = State.rawStudents.find(x => sameId(x.id, h.studentId)); return `<li><span class="cal__hora">${esc(h.agenda.hora || '')}</span><div><button type="button" class="link-btn" onclick="ui.close(); app.openStudent(${jsq(h.studentId)})">${esc(s ? this.formatStudentName(this.clean(s.name)) : (h.studentName || 'Estudiante'))}</button><span class="cell-sub">Apoderado(a): ${esc(h.agenda.apoderado || 'sin registrar')}</span></div><button type="button" class="btn btn--sm" onclick="app.agendaAbrir(${jsq(h.id)})">Abrir</button></li>`; };
+    ui.modal({ title: 'Recordatorio de entrevistas', icon: 'bell-ring', tone: 'conv', size: 'sm', hideOk: true, cancelText: 'Cerrar',
+      body: `<div class="stack">${deHoy.length ? `<p class="modal__msg"><strong>Hoy tiene ${deHoy.length} entrevista(s) agendada(s):</strong></p><ul class="cal__lista">${deHoy.map(fila).join('')}</ul>` : ''}
+        ${temprano.length ? `<p class="modal__msg"><strong>Mañana a primera hora:</strong></p><ul class="cal__lista">${temprano.map(fila).join('')}</ul><p class="muted small">Para que pueda organizarse con tiempo.</p>` : ''}
+        <div class="row-actions"><button type="button" class="btn btn--primary btn--sm" onclick="app.calAbrir()">${ico('calendar-days')}Abrir el calendario</button></div></div>` });
+    icons();
+  }
+});
+(() => {
+  const s0 = app.startSession;
+  if (s0) app.startSession = async function () { const r = await s0.apply(this, arguments); setTimeout(() => { try { this.agendaAvisoPortada(); } catch (e) { /* sin aviso */ } }, 1500); return r; };
 })();
