@@ -67,8 +67,10 @@ Object.assign(app, {
       ESTUDIANTE: this.formatStudentName ? this.formatStudentName(this.clean(e.name)) : this.clean(e.name), RUT: e.rut || '', CURSO: this.courseNameOf ? this.courseNameOf(e) : (e.curso || ''), PROFESOR_JEFE: (this.profJefeOf(e.curso || this.courseNameOf(e)) || '').toUpperCase(),
       APODERADO: c.apoderado || '', PARENTESCO: c.parentesco || '', TELEFONO: c.telefono || '', CORREO: c.email || '', DIRECCION: e.direccion || c.direccion || '',
       FECHA: `${String(hoy.getDate()).padStart(2, '0')}/${String(hoy.getMonth() + 1).padStart(2, '0')}/${hoy.getFullYear()}`, DIA: String(hoy.getDate()), MES: CF_MESES[hoy.getMonth()], ANIO: String(hoy.getFullYear()),
-      ASISTENCIA: e.asistencia ? `${String(e.asistencia.real).replace('.', ',')} %` : '____ %', PROMEDIO_GENERAL: calc.pg != null ? f1(calc.pg) : '',
-      PARTICIPACION_LENGUAJE: part(pl), PARTICIPACION_MATEMATICA: part(pm), DIA_LENGUAJE: '—', DIA_MATEMATICA: '—', TALLER_LENGUAJE: taller(pl, 'Lenguaje'), TALLER_MATEMATICA: taller(pm, 'Matemática'), MOTIVO_LENGUAJE: motivo(pl, 'Lenguaje'), MOTIVO_MATEMATICA: motivo(pm, 'Matemática')
+      INASISTENCIAS: e.asistencia ? String(e.asistencia.inasistencias || 0) : '', ATRASOS: e.asistencia ? String(e.asistencia.atrasos || 0) : '', ASISTENCIA: e.asistencia ? `${String(e.asistencia.real).replace('.', ',')} %` : '____ %', PROMEDIO_GENERAL: calc.pg != null ? f1(calc.pg) : '',
+      PARTICIPACION_LENGUAJE: part(pl), PARTICIPACION_MATEMATICA: part(pm), DIA_LENGUAJE: '', DIA_MATEMATICA: '', NIVEL_LENGUAJE: '', NIVEL_MATEMATICA: '', DOCENTE_LENGUAJE: '', DOCENTE_MATEMATICA: '',
+      NOTA_CASO: ((b) => `Nota para este caso: el o la estudiante fue identificado(a) como prioritario(a) en ${b}. Su situación académica quedó comprendida en el análisis del artículo 11 del Decreto 67/2018. La participación en el taller es la medida de acompañamiento que el establecimiento definió para este caso, por lo que su asistencia es obligatoria una vez aceptada la incorporación. Si la familia no acepta, la Unidad Técnico-Pedagógica citará a entrevista dentro de los cinco días hábiles siguientes para acordar y dejar por escrito una medida de apoyo alternativa.`)((calc.asig || []).filter(a => a.nota < 5).map(a => a.n).join(', ').replace(/, ([^,]*)$/, ' y $1') || 'Lenguaje y Matemática'),
+      TALLER_LENGUAJE: taller(pl, 'Lenguaje'), TALLER_MATEMATICA: taller(pm, 'Matemática'), MOTIVO_LENGUAJE: motivo(pl, 'Lenguaje'), MOTIVO_MATEMATICA: motivo(pm, 'Matemática')
     };
   },
 
@@ -122,16 +124,16 @@ Object.assign(app, {
     return '';
   },
   /** Completa un documento de Word (en bytes) con los datos del estudiante. Devuelve los bytes del Word listo. */
-  async cfRellenar(bytes, s) {
+  async cfRellenar(bytes, s, ov) {
     await this.cfJSZip();
-    const zip = await this.cfNormalizarZip(await JSZip.loadAsync(bytes)), D = this.cfDatos(s), parser = new DOMParser(), ser = new XMLSerializer();
+    const zip = await this.cfNormalizarZip(await JSZip.loadAsync(bytes)), D = Object.assign(this.cfDatos(s), ov || {}), parser = new DOMParser(), ser = new XMLSerializer();
     const partes = Object.keys(zip.files).filter(n => /^word\/(document|header\d*|footer\d*)\.xml$/.test(n));
     let ejemplo = '';
     for (const nom of partes) {
       const doc = parser.parseFromString(await zip.file(nom).async('string'), 'application/xml'); if (doc.getElementsByTagName('parsererror').length) continue;
       const ps = () => [...doc.getElementsByTagNameNS(CF_W, 'p')];
       // 1) Marcas {{ESTUDIANTE}}, {{CURSO}}, ...
-      ps().forEach(p => { let g = 0; while (g++ < 12) { const m = /\{\{([A-Z_]+)\}\}/.exec(this.cfTextoP(p)); if (!m) break; this.cfReemplazar(p, m[0], D[m[1]] != null ? D[m[1]] : ''); } });
+      ps().forEach(p => { let g = 0; while (g++ < 12) { const m = /\{\{([A-Z_]+)\}\}/.exec(this.cfTextoP(p)); if (!m) break; this.cfReemplazar(p, m[0], D[m[1]] ? D[m[1]] : '________________'); } });
       // 2) Etiquetas de tabla («Estudiante», «Curso», «Apoderado(a)»...) → la celda que sigue
       [...doc.getElementsByTagNameNS(CF_W, 'tr')].forEach(tr => {
         const tcs = [...tr.childNodes].filter(n => n.localName === 'tc'); let ultima = '';
@@ -230,8 +232,7 @@ Object.assign(app, {
       <section class="panel"><div class="panel__head"><h2><span class="rpt-n">2</span>Subir las cartas firmadas</h2></div>
         <p class="muted small">Suba el PDF escaneado con las cartas firmadas (de a una o varias juntas). Se reconoce al estudiante, se <strong>coteja con la carta generada</strong> (estudiante, título del formato, fecha) y se le avisa de cualquier diferencia para que la revise y confirme antes de guardar. Cada carta firmada queda en la ficha del estudiante que corresponde.</p>
         <div class="row-actions">${up ? `<button class="btn btn--primary" onclick="app.openActasImport()">${ico('upload')}Subir cartas firmadas (PDF)</button>` : '<span class="muted small">Disponible para quien registra cartas.</span>'}</div></section>
-      <section class="panel"><div class="panel__head"><h2><span class="rpt-n">3</span>Cartas generadas y su firma</h2><span class="chip">${pend.filter(p => !p.firmada).length} pendientes · ${pend.filter(p => p.firmada).length} firmadas</span></div>
-        ${pend.length ? `<div class="table-wrap"><table class="table table--dense"><thead><tr><th>Estudiante</th><th>Curso</th><th>Formato</th><th>Fecha</th><th>Estado</th><th class="t-actions">Carta</th></tr></thead><tbody>${pend.slice(0, 200).map(p => `<tr><td><button type="button" class="link-btn" onclick="app.openStudent(${jsq(p.s.id)})">${esc(this.formatStudentName(this.clean(p.s.name)))}</button></td><td class="small">${esc(this.courseNameOf(p.s))}</td><td class="small">${esc(p.h.type)}<span class="cell-sub"><strong>Motivo:</strong> ${esc(this.cfMotivo(p.h) || 'sin indicar (use ✎ para agregarlo)')}</span></td><td class="num small">${fmtDate(p.h.date)}</td><td>${p.firmada ? chip('Firmada y guardada', 'conv', 'file-check') : chip('Pendiente de firma', 'warn', 'clock')}<span class="cell-sub">Creada por ${esc(p.h.professional || '')}</span></td><td class="t-actions"><div class="row-actions"><button class="btn btn--sm" onclick="app.cfVerCarta(${jsq(p.h.id)})">${ico('eye')}Ver / Imprimir</button>${this.actaOf && this.actaOf(p.h.id) ? `<button class="btn btn--sm" title="Ver el acta firmada (PDF escaneado)" onclick="app.openEvidence(${jsq(this.actaOf(p.h.id).id)})">${ico('file-check')}Acta firmada</button>${this.actaCambiarBtn ? this.actaCambiarBtn(this.actaOf(p.h.id)) : ''}` : ''}${this.cfPuedeEliminar(p.h) ? `<button class="icon-btn" aria-label="Editar esta carta" title="Editar esta carta" onclick="app.cfEditar(${jsq(p.h.id)})">${ico('pencil')}</button><button class="icon-btn icon-btn--danger" aria-label="Eliminar esta carta" title="Eliminar esta carta" onclick="app.cfEliminar(${jsq(p.h.id)})">${ico('trash-2')}</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted small">Aún no se han generado cartas desde un formato.</p>'}</section>
+      ${this.cfListaHtml()}
       ${admin ? `<section class="panel"><div class="panel__head"><h2><span class="rpt-n">4</span>Subir un formato propio (Word)</h2></div>
         <p class="muted small">Suba su formato de carta en Word (.docx) y quedará disponible para todos. Se completa solo: reconoce las etiquetas de las tablas (Estudiante, RUT, Curso, Profesor jefe, Apoderado, Parentesco, Teléfono, Correo, Fecha), las líneas en blanco (____) según la palabra que las precede, y las marcas <code>{{ESTUDIANTE}}</code> <code>{{RUT}}</code> <code>{{CURSO}}</code> <code>{{PROFESOR_JEFE}}</code> <code>{{APODERADO}}</code> <code>{{PARENTESCO}}</code> <code>{{TELEFONO}}</code> <code>{{CORREO}}</code> <code>{{FECHA}}</code> <code>{{ASISTENCIA}}</code>.</p>
         <div class="grid-2">${fieldHtml('Nombre del formato', '<input id="cf-nombre" class="input" placeholder="Ej: Compromiso de puntualidad">')}${fieldHtml('Archivo Word (.docx)', '<input id="cf-file" type="file" class="input" accept=".docx">')}</div>
@@ -330,7 +331,7 @@ Object.assign(app, {
   cfRenderModal() {
     const c = State.cf, f = this.cfTodos().find(x => x.id === c.id), cursos = ALL_COURSES.filter(k => State.rawStudents.some(s => s.status !== 'blocked' && this.courseNameOf(s) === k));
     let cuerpo = '';
-    if (c.modo === 'uno') cuerpo = `${this.studentDatalist('cf-est')}${fieldHtml('Estudiante', `<input id="cf-est-in" class="input" list="cf-est" placeholder="Escriba el nombre o RUN" value="${esc((State.rawStudents.find(x => sameId(x.id, c.studentId)) && this.studentLabel(State.rawStudents.find(x => sameId(x.id, c.studentId)))) || '')}" onchange="const s=app.studentByLabel(this.value); State.cf.studentId=s?String(s.id):''; app.cfRenderModal()">`)}${c.studentId && State.rawStudents.find(x => sameId(x.id, c.studentId)) ? `<div class="subpanel"><h4>${ico('user-check')}Datos que se usarán en la carta</h4>${this.cfResumenDatos(State.rawStudents.find(x => sameId(x.id, c.studentId)))}<p class="muted small">Si falta algún dato, la carta lo deja en blanco para completarlo a mano.</p></div>` : `<p class="muted small">Elija al estudiante de la lista para ver los datos que se completarán.</p>`}`;
+    if (c.modo === 'uno') cuerpo = `${this.studentDatalist('cf-est')}${fieldHtml('Estudiante', `<input id="cf-est-in" class="input" list="cf-est" placeholder="Escriba el nombre o RUN" value="${esc((State.rawStudents.find(x => sameId(x.id, c.studentId)) && this.studentLabel(State.rawStudents.find(x => sameId(x.id, c.studentId)))) || '')}" onchange="const s=app.studentByLabel(this.value); State.cf.studentId=s?String(s.id):''; State.cf.ov={}; app.cfRenderModal()">`)}${c.studentId && State.rawStudents.find(x => sameId(x.id, c.studentId)) ? `${this.cfEditarDatosHtml(State.rawStudents.find(x => sameId(x.id, c.studentId)))}` : `<p class="muted small">Elija al estudiante de la lista para ver los datos que se completarán.</p>`}`;
     else {
       const lista = c.curso ? this.cfCandidatos(f, c.curso, c.solo) : []; if (!c.sel) c.sel = new Set(lista.map(s => String(s.id)));
       cuerpo = `${fieldHtml('Curso', `<select class="input" onchange="State.cf.curso=this.value; State.cf.sel=null; app.cfRenderModal()"><option value="">Elija un curso</option>${options(cursos, c.curso)}</select>`)}
@@ -349,7 +350,7 @@ Object.assign(app, {
     ui.close(); const done = ui.busy('Completando las cartas', `${est.length} estudiante(s)`);
     try {
       const base = await this.cfBytes(f), salida = [];
-      for (const [i, s] of est.entries()) { el('busy-msg').textContent = `${i + 1} de ${est.length}: ${this.clean(s.name)}`; this._cfCambios = 0; const bytes = await this.cfRellenar(base, s); salida.push({ s, nombre: this.cfNombreArchivo(f, s), bytes, cambios: this._cfCambios, faltan: this.cfFaltantes(s), registrada: false, texto: await this.cfTextoPlano(bytes) }); }
+      for (const [i, s] of est.entries()) { el('busy-msg').textContent = `${i + 1} de ${est.length}: ${this.clean(s.name)}`; this._cfCambios = 0; const bytes = await this.cfRellenar(base, s, c.modo === 'uno' ? (c.ov || {}) : {}); salida.push({ s, nombre: this.cfNombreArchivo(f, s), bytes, cambios: this._cfCambios, faltan: this.cfFaltantes(s), registrada: false, texto: await this.cfTextoPlano(bytes) }); }
       await this.cfRegistrar(salida, f); // siempre queda en la lista y en la ficha (pendiente de firma)
       State.cfSalida = { f, salida, registrar: false, curso: c.curso, actual: 0 }; if (State.currentView === 'cartas_fmt') this.renderCartasFmt();
       done(); await this.cfMostrarVista();

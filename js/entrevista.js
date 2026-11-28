@@ -15,7 +15,8 @@
 // También genera la "Ficha de entrevistas" del estudiante para descargar.
 // =====================================================================
 Object.assign(app, {
-  esEntrevista(h) { return !this.isCarta(h) && h.type !== PROTOCOLO && !h.anotacion; },
+  // Una entrevista agendada aún no cuenta; la que no asistió sí cuenta como realizada por el funcionario
+  esEntrevista(h) { return !this.isCarta(h) && h.type !== PROTOCOLO && !h.anotacion && !(h.agenda && h.agenda.estado !== 'no_asistio'); },
   acuerdoPendiente(a) { return a && a.text && !/complet|logrado|cumplid|finaliz/i.test(a.progress || ''); },
   edadDe(s) { const f = s.fechaNacimiento ? new Date(s.fechaNacimiento) : null; if (!f || isNaN(f)) return ''; const d = new Date(); let a = d.getFullYear() - f.getFullYear(); if (d < new Date(d.getFullYear(), f.getMonth(), f.getDate())) a--; return `${a} años`; },
 
@@ -105,7 +106,7 @@ Object.assign(app, {
 
         ${sec('acuerdos', 'list-checks', 'Acuerdos pendientes', g.acuerdos.length, `<div id="iv-agr-body">${this.ivAgreementsHtml(s)}</div>`, g.acuerdos.length > 0)}
 
-        ${sec('entrevistas', 'messages-square', 'Entrevistas e intervenciones', g.entrevistas.length, g.entrevistas.length ? `<ul class="iv-list">${g.entrevistas.slice(0, 10).map(h => `<li><strong>${fecha(h.date)} · ${esc(h.type)}</strong>${this.interviewWho && this.interviewWho(h) ? `<em>${esc(this.interviewWho(h))}</em>` : ''}<span>${esc(corto(h.entrevista?.motivo ? `Motivo: ${h.entrevista.motivo}` : h.background))}</span><em>${esc(h.professional || '')}</em></li>`).join('')}</ul>${g.entrevistas.length > 10 ? vacio(`Y ${g.entrevistas.length - 10} más en la pestaña Intervenciones.`) : ''}` : vacio('Sin entrevistas registradas.'), true)}
+        ${sec('entrevistas', 'messages-square', 'Entrevistas e intervenciones', g.entrevistas.length, g.entrevistas.length ? `<ul class="iv-list">${g.entrevistas.slice(0, 10).map(h => `<li><strong>${fecha(h.date)} · ${esc(h.type)}</strong>${h.entrevista?.citado === 'si' ? chip('Apoderado citado', 'conv', 'mail') : h.entrevista?.citado === 'no' ? chip('No citado', 'neutral') : ''}${this.interviewWho && this.interviewWho(h) ? `<em>${esc(this.interviewWho(h))}</em>` : ''}<span>${esc(corto(h.entrevista?.motivo ? `Motivo: ${h.entrevista.motivo}` : h.background))}</span><em>${esc(h.professional || '')}</em></li>`).join('')}</ul>${g.entrevistas.length > 10 ? vacio(`Y ${g.entrevistas.length - 10} más en la pestaña Intervenciones.`) : ''}` : vacio('Sin entrevistas registradas.'), true)}
 
         ${sec('notas', 'graduation-cap', `Calificaciones ${esc(g.anioNotas)}`, g.bajo4.length ? `${g.bajo4.length} bajo 4` : '', g.notas ? `<p class="small">Promedio general: <strong>${esc(g.notas.promedioGeneral || '-')}</strong>${g.notas.periodo ? ` (${esc(g.notas.periodo)})` : ''}</p>${g.bajo4.length ? `<ul class="iv-list iv-list--tight">${g.bajo4.map(a => `<li><strong>${esc(a.nombre)}</strong><span class="num">${String(a.nota).replace('.', ',')}</span></li>`).join('')}</ul>` : vacio('Sin asignaturas bajo 4,0.')}` : vacio('Sin notas cargadas.'), g.bajo4.length > 0)}
 
@@ -113,7 +114,7 @@ Object.assign(app, {
 
         ${sec('planes', 'clipboard-list', 'Planes', g.planes.length + g.planesArea.length, (g.planes.length || g.planesArea.length) ? `<ul class="iv-list">${g.planes.map(pl => `<li><strong>${esc(pl.type || 'Plan individual')}</strong><span>${esc(corto(pl.objective, 150))}</span><em>${esc(pl.status || 'En desarrollo')}${pl.evalQuant ? ` · logro ${pl.evalQuant}%` : ''}</em></li>`).join('')}${g.planesArea.map(r => `<li><strong>${esc(r.type || 'Plan')}</strong><span>${r.area === 'PIE' ? 'Programa PIE' : 'Riesgo de repitencia'} · ${fecha(r.date)}</span></li>`).join('')}</ul>` : vacio('Sin planes registrados.'))}
 
-        ${sec('protocolos', 'alert-octagon', 'Protocolos y cartas', g.protocolos.length + g.cartas.length, (g.protocolos.length || g.cartas.length) ? `<ul class="iv-list">${g.protocolos.map(h => `<li><strong>${fecha(h.date)} · ${esc(h.protocol?.type || 'Protocolo')}</strong><span>Estado: ${esc(h.protocol?.status || 'En proceso')}</span></li>`).join('')}${g.cartas.map(h => `<li><strong>${fecha(h.date)} · ${esc(h.type)}</strong><span>${this.actaOf && this.actaOf(h.id) ? 'Acta firmada subida' : 'Sin acta firmada'}</span></li>`).join('')}</ul>` : vacio('Sin protocolos ni cartas.'))}
+        ${sec('protocolos', 'alert-octagon', 'Protocolos y cartas', g.protocolos.length + g.cartas.length, (g.protocolos.length || g.cartas.length) ? `<ul class="iv-list">${g.protocolos.map(h => `<li><strong>${fecha(h.date)} · ${esc(h.protocol?.type || 'Protocolo')}</strong><span>Estado: ${esc(h.protocol?.status || 'En proceso')}</span></li>`).join('')}${g.cartas.map(h => { const firmada = !!(this.actaOf && this.actaOf(h.id)); return `<li><strong>${fecha(h.date)} · ${esc(h.type)}</strong><span>${firmada ? chip('Firmada: acta guardada', 'conv', 'file-check') : chip('Pendiente de firma', 'warn', 'clock')}</span>${firmada ? '' : `<button type="button" class="btn btn--sm btn--primary" onclick="app.openActasImport({ studentId: ${jsq(s.id)}, cartaId: ${jsq(h.id)} })">${ico('upload')}Subir carta firmada</button>`}</li>`; }).join('')}</ul>` : vacio('Sin protocolos ni cartas.'), g.cartas.some(h => !(this.actaOf && this.actaOf(h.id))))}
 
         ${sec('obs', 'eye', 'Observaciones docentes y enfermería', g.observaciones.length + g.enfermeria.length, `${g.observaciones.length ? `<ul class="iv-list">${g.observaciones.slice(0, 5).map(o => `<li><strong>${fecha(o.date)}</strong><span>${esc(corto(o.content || o.observacion || '', 150))}</span><em>${esc(o.professional || '')}</em></li>`).join('')}</ul>` : vacio('Sin observaciones docentes.')}${g.enfermeria.length ? `<p class="small">Atenciones de enfermería: <strong>${g.enfermeria.length}</strong></p>` : ''}`)}
 
@@ -211,12 +212,12 @@ Object.assign(app, {
       studentId: String(s.id), id: prev.id, quick: !!opts.quick, tipo, date: prev.date, hora: e.hora || '', lugar: e.lugar || '',
       apoyo: (e.apoyo || []).map(x => ({ ...x })), participantes: (e.participantes || []).map(x => ({ ...x })), red: e.red ? { ...e.red } : null,
       motivo: e.motivo || '', desarrollo: e.desarrollo || '', acuerdos: (prev.agreements || []).map(a => ({ ...a })), proxima: e.proxima ? { ...e.proxima } : { fecha: '', hora: '', con: '', lugar: '' },
-      seguimiento: !!prev.solicitaSeguimiento, confidencial: !!prev.isPrivate, actualizarApoderado: true
+      citado: e.citado || '', seguimiento: !!prev.solicitaSeguimiento, confidencial: !!prev.isPrivate, actualizarApoderado: true
     } : {
       studentId: String(s.id), id: null, quick: !!opts.quick, tipo, date: today(), hora: new Date().toTimeString().slice(0, 5), lugar: '',
       apoyo: [], participantes: [{ tipo: 'Estudiante', nombre: this.clean(s.name), relacion: s.curso || this.courseNameOf(s), correo: '', telefono: '' }], red: null,
       motivo: '', desarrollo: '', acuerdos: [{ text: '', responsable: '', responsableId: '', plazo: '', plazoTipo: 'dia' }], proxima: { fecha: '', hora: '', con: '', lugar: '' },
-      seguimiento: false, confidencial: false, actualizarApoderado: true
+      citado: '', seguimiento: false, confidencial: false, actualizarApoderado: true
     };
     if (!e) this.ivApplyTipo(tipo, true);
     ui.modal({ title: prev ? 'Editar entrevista' : 'Registrar entrevista', icon: 'messages-square', tone: 'conv', size: 'xl', okText: 'Guardar entrevista', body: '<div id="iv-form"></div>', onOk: () => this.saveInterviewForm() });
@@ -294,6 +295,7 @@ Object.assign(app, {
             ${fieldHtml('Hora', `<input type="time" class="input" value="${esc(f.hora)}" onchange="app.ivSet('hora', this.value)">`)}
           </div>
           ${fieldHtml('Lugar (opcional)', inp('lugar', f.lugar, 'placeholder="Oficina de convivencia, sala de reuniones, en línea..."'))}
+          ${fieldHtml('¿El apoderado fue citado (invitado)?', `<select class="input" onchange="app.ivSet('citado', this.value)"><option value="">No indicar</option><option value="si" ${f.citado === 'si' ? 'selected' : ''}>Sí, fue citado(a)</option><option value="no" ${f.citado === 'no' ? 'selected' : ''}>No fue citado(a)</option></select>`)}
         </fieldset>
 
         <fieldset class="iv-block"><legend>${ico('users')}Funcionarios que realizan la entrevista</legend>
@@ -371,7 +373,7 @@ Object.assign(app, {
     const mal = f.participantes.find(p => p.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.correo));
     if (mal) { toast(`El correo de ${mal.nombre || 'un participante'} no es válido`, 'error'); return false; }
     const out = await API.call('registrarEvento', {
-      kind: 'entrevista', id: f.id || undefined, studentId: f.studentId, date: f.date, hora: f.hora, lugar: f.lugar, tipoEntrevista: f.tipo,
+      kind: 'entrevista', id: f.id || undefined, studentId: f.studentId, date: f.date, hora: f.hora, lugar: f.lugar, citado: f.citado || '', tipoEntrevista: f.tipo,
       apoyo: f.apoyo, participantes: f.participantes.filter(p => p.nombre.trim()), red: f.red, motivo: f.motivo.trim(), desarrollo: f.desarrollo.trim(),
       acuerdos: f.acuerdos.filter(a => a.text.trim()), proxima: f.proxima.fecha ? f.proxima : null, seguimiento: f.seguimiento, confidencial: f.confidencial,
       actualizarApoderado: f.actualizarApoderado, desdeRegistroRapido: f.quick

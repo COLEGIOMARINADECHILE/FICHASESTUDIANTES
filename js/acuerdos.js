@@ -194,7 +194,11 @@ Object.assign(app, {
     const ses = State.agrSesion || new Set();
     const list = all.filter(x => this.agreementOpen(x.a) || ses.has(`${x.r.id}:${x.i}`));
     const ver = all.length ? `<button type="button" class="btn btn--sm btn--ghost agr-all" onclick="app.openAgreementsModal(${jsq(s.id)})">${ico('maximize-2')}Ver todos los acuerdos (${all.length})</button>` : '';
-    return `${list.length ? `<div class="agr-panel-list">${list.map(x => this.agreementCardHtml(x.r, x.a, x.i, 'panel')).join('')}</div>` : '<p class="muted small">No hay acuerdos pendientes.</p>'}${ver}`;
+    if (!list.length) return `<p class="muted small">No hay acuerdos pendientes.</p>${ver}`;
+    // Agrupados por entrevista, con responsable, plazo y estado en líneas separadas (sin mezclar datos)
+    const grupos = new Map();
+    list.forEach(x => { const k = String(x.r.id); if (!grupos.has(k)) grupos.set(k, { r: x.r, items: [] }); grupos.get(k).items.push(x); });
+    return `${[...grupos.values()].map(g => `<div class="agr-grupo"><div class="agr-grupo__h">${ico('calendar')}<strong>Entrevista del ${fmtDate(g.r.date)}</strong><span>${esc(g.r.type || '')}</span></div>${g.items.map(x => `<div class="agr-item"><p class="agr-item__t">${esc(x.a.text || '')}</p><dl class="agr-item__m"><div><dt>Responsable</dt><dd>${esc(x.a.responsable || 'Sin asignar')}</dd></div><div><dt>Plazo</dt><dd>${esc(this.fmtPlazo ? this.fmtPlazo(x.a) : (x.a.plazo || 'Sin plazo'))}</dd></div><div><dt>Estado</dt><dd>${esc(this.agreementStatusText ? this.agreementStatusText(x.a) : (x.a.progress || 'Pendiente'))}</dd></div></dl><button type="button" class="btn btn--sm" onclick="app.openAgreementsModal(${jsq(s.id)})">${ico('check')}Marcar avance</button></div>`).join('')}</div>`).join('')}${ver}`;
   }
 });
 

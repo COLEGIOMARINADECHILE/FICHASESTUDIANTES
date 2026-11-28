@@ -87,6 +87,70 @@ Object.assign(app, {
         toast(`${lista.length} acta(s) unidas a su carta`); if (State.currentView === 'cartas_fmt') this.renderCartasFmt(); else this.render();
       } });
   },
+  /** Datos de la carta editables al elegir al estudiante: se completan solos y se pueden corregir aquí (solo para esta carta). */
+  cfEditarDatosHtml(s) {
+    if (!s) return '';
+    const D = Object.assign(this.cfDatos(s), (State.cf && State.cf.ov) || {});
+    const campos = [['CURSO', 'Curso'], ['PROFESOR_JEFE', 'Profesor(a) jefe'], ['APODERADO', 'Apoderado(a)'], ['PARENTESCO', 'Parentesco'], ['TELEFONO', 'Teléfono'], ['CORREO', 'Correo electrónico'], ['INASISTENCIAS', 'Días de inasistencia'], ['ATRASOS', 'Atrasos'], ['NIVEL_LENGUAJE', 'Nivel DIA Lenguaje (reforzamiento)'], ['NIVEL_MATEMATICA', 'Nivel DIA Matemática (reforzamiento)'], ['DIA_LENGUAJE', 'Día del taller de Lenguaje'], ['DIA_MATEMATICA', 'Día del taller de Matemática'], ['DOCENTE_LENGUAJE', 'Docente de Lenguaje'], ['DOCENTE_MATEMATICA', 'Docente de Matemática']];
+    return `<div class="subpanel cf-ed-datos"><h4>${ico('user-check')}Datos de la carta: se completan solos y puede corregirlos</h4><div class="grid-2">${campos.map(([k, l]) => fieldHtml(l, `<input class="input" value="${esc(D[k] || '')}" placeholder="No cargado en la ficha" oninput="State.cf.ov=State.cf.ov||{}; State.cf.ov['${k}']=this.value">`)).join('')}</div><p class="muted small">Lo que cambie aquí vale solo para esta carta. Para cambiarlo en la ficha del estudiante, edítelo allí.</p></div>`;
+  },
+  /** Lista única: cartas generadas y actas firmadas (incluidas las transversales), con sus acciones en iconos. */
+  cfListaHtml() {
+    const pend = this.cfPendientes();
+    const trans = (State.rawEvidences || []).filter(e => this.esActa(e) && !e.cartaId).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const reparar = this.actasPorReparar ? this.actasPorReparar().length : 0;
+    const nombre = (s, n) => s ? `<button type="button" class="link-btn" onclick="app.openStudent(${jsq(s.id)})">${esc(this.formatStudentName(this.clean(s.name)))}</button>` : esc(n || '');
+    const filasCartas = pend.slice(0, 300).map(p => { const acta = this.actaOf(p.h.id), motivo = this.cfMotivo(p.h);
+      return `<tr><td>${nombre(p.s)}</td><td class="small">${esc(this.courseNameOf(p.s))}</td><td class="small">${esc(p.h.type)}${motivo ? `<span class="cell-sub">Motivo: ${esc(motivo)}</span>` : ''}</td><td class="num small">${fmtDate(p.h.date)}</td><td>${acta ? chip('Firmada', 'conv', 'file-check') : chip('Pendiente', 'warn', 'clock')}<span class="cell-sub">${esc(p.h.professional || '')}</span></td><td class="t-actions"><div class="row-actions">
+        <button class="icon-btn" title="Ver / imprimir" aria-label="Ver / imprimir" onclick="app.cfVerCarta(${jsq(p.h.id)})">${ico('eye')}</button>${acta ? `<button class="icon-btn" title="Ver acta firmada" aria-label="Ver acta firmada" onclick="app.openEvidence(${jsq(acta.id)})">${ico('file-check')}</button>${this.actaCambiarBtn(acta)}` : ''}${this.cfPuedeEliminar(p.h) ? `<button class="icon-btn" title="Editar" aria-label="Editar" onclick="app.cfEditar(${jsq(p.h.id)})">${ico('pencil')}</button><button class="icon-btn icon-btn--danger" title="Eliminar" aria-label="Eliminar" onclick="app.cfEliminar(${jsq(p.h.id)})">${ico('trash-2')}</button>` : ''}</div></td></tr>`; }).join('');
+    const filasTrans = trans.slice(0, 200).map(e => { const s = State.rawStudents.find(x => sameId(x.id, e.studentId));
+      return `<tr><td>${nombre(s, e.studentName)}</td><td class="small">${s ? esc(this.courseNameOf(s)) : ''}</td><td class="small">Acta de asistencia<span class="cell-sub">Transversal</span></td><td class="num small">${fmtDate(e.date)}</td><td>${chip('Transversal', 'conv')}</td><td class="t-actions"><div class="row-actions"><button class="icon-btn" title="Ver acta firmada" aria-label="Ver acta firmada" onclick="app.openEvidence(${jsq(e.id)})">${ico('file-check')}</button>${this.actaCambiarBtn(e)}</div></td></tr>`; }).join('');
+    const filas = filasCartas + filasTrans;
+    return `<section class="panel" data-lista-cartas><div class="panel__head"><h2><span class="rpt-n">3</span>Cartas y actas firmadas</h2><span class="chip">${pend.filter(p => !this.actaOf(p.h.id)).length} pendientes · ${pend.filter(p => this.actaOf(p.h.id)).length + trans.length} firmadas</span></div>
+      <p class="muted small">Todas las cartas generadas y las actas firmadas, en una sola lista. <strong>Ojo</strong>: ver o imprimir · <strong>hoja</strong>: ver el acta firmada · <strong>⇄</strong>: pasarla a otro estudiante · <strong>lápiz</strong>: editar · <strong>basura</strong>: eliminar.</p>
+      ${reparar ? `<div class="note" data-tone="warn">${ico('alert-triangle')}<span><strong>${reparar} acta(s)</strong> quedaron sin unir a la carta pendiente de su estudiante.</span><button type="button" class="btn btn--primary btn--sm" onclick="app.actasReparar()">${ico('link')}Unir con su carta</button></div>` : ''}
+      ${filas ? `<div class="table-wrap"><table class="table table--dense cf-tabla"><thead><tr><th>Estudiante</th><th>Curso</th><th>Formato y motivo</th><th>Fecha</th><th>Estado</th><th class="t-actions">Acciones</th></tr></thead><tbody>${filas}</tbody></table></div>` : '<p class="muted small">Aún no hay cartas ni actas firmadas.</p>'}</section>`;
+  },
+  /** Estudiantes sugeridos para cada tipo de carta: asistencia bajo 85 % o notas bajo 5 (en riesgo). */
+  cfSugeridos(fid) {
+    const cumple = s => fid === 'asistencia'
+      ? !!(s.asistencia && s.asistencia.real < 85)
+      : (((this.conCalc ? this.conCalc(s).asig : []) || []).some(a => a.nota < 5) || !!(s.riesgoRepitencia && s.riesgoRepitencia.activo));
+    const cursos = ALL_COURSES.filter(k => State.rawStudents.some(s => s.status !== 'blocked' && this.courseNameOf(s) === k));
+    const todos = this.getStudents().filter(s => s.status !== 'blocked');
+    return cursos.map(k => ({ curso: k, lista: todos.filter(s => s.curso === k && cumple(s)).sort((a, b) => a.name.localeCompare(b.name, 'es')) })).filter(g => g.lista.length);
+  },
+  cfSugDetalle(s, fid) {
+    if (fid === 'asistencia') return `Asistencia ${s.asistencia.real} %`;
+    const c = this.conCalc ? this.conCalc(s) : { asig: [] };
+    const bajas = (c.asig || []).filter(a => a.nota < 5).map(a => `${a.n} ${String(a.nota).replace('.', ',')}`);
+    return bajas.length ? `Notas bajo 5: ${bajas.join(', ')}` : 'En riesgo de repitencia';
+  },
+  cfYaTiene(s, fid) { return (State.rawInterventions || []).some(h => sameId(h.studentId, s.id) && h.cartaMeta && h.cartaMeta.formato === fid); },
+  cfSugeridosHtml(fid) {
+    const grupos = this.cfSugeridos(fid);
+    if (!grupos.length) return '<p class="muted small">No hay estudiantes sugeridos para este tipo de carta.</p>';
+    return grupos.map(g => `<details class="subpanel cf-sug" open><summary><strong>${esc(g.curso)}</strong> <span class="chip">${g.lista.length} sugerido(s)</span></summary>
+      <div class="row-actions"><label class="check"><input type="checkbox" onchange="app.cfSugTodos(this, ${jsq(g.curso)})"><span>Seleccionar todos del curso</span></label><button type="button" class="btn btn--primary btn--sm" onclick="app.cfSugGenerar(${jsq(fid)}, ${jsq(g.curso)})">${ico('wand-sparkles')}Generar las marcadas de este curso</button></div>
+      <ul class="cf-sug-lista">${g.lista.map(s => { const ya = this.cfYaTiene(s, fid); return `<li><label class="check"><input type="checkbox" class="cf-sug-chk" data-curso="${esc(g.curso)}" value="${esc(String(s.id))}" ${ya ? '' : 'checked'}><span><strong>${esc(this.formatStudentName(this.clean(s.name)))}</strong> <span class="cell-sub">${esc(this.cfSugDetalle(s, fid))}</span></span></label>${ya ? chip('Ya tiene esta carta', 'neutral') : ''}</li>`; }).join('')}</ul></details>`).join('')
+      + `<div class="row-actions"><button type="button" class="btn btn--primary" onclick="app.cfSugGenerarTodos(${jsq(fid)})">${ico('files')}Generar todas las marcadas (todos los cursos)</button></div>`;
+  },
+  cfSugRender() { const fid = (el('cf-sug-fmt') || {}).value || 'asistencia'; el('cf-sug-box').innerHTML = this.cfSugeridosHtml(fid); icons(); },
+  cfSugSeccion() {
+    const tipos = [['asistencia', 'Carta de compromiso de asistencia'], ['academico', 'Carta de compromiso académico'], ['reforzamiento', 'Carta de reforzamiento académico']];
+    return `<section class="panel" data-sugeridos><div class="panel__head"><h2><span class="rpt-n">★</span>Estudiantes que requieren carta, por curso</h2></div>
+      <p class="muted small">Sugerencias automáticas: <strong>asistencia bajo 85 %</strong> para la carta de asistencia, y <strong>notas bajo 5</strong> para la académica o de reforzamiento. Marque a quienes corresponda y genere todas juntas.</p>
+      ${fieldHtml('Tipo de carta', `<select id="cf-sug-fmt" class="input" onchange="app.cfSugRender()">${options(tipos, 'asistencia')}</select>`)}
+      <div id="cf-sug-box">${this.cfSugeridosHtml('asistencia')}</div></section>`;
+  },
+  cfSugTodos(input, curso) { document.querySelectorAll('.cf-sug-chk').forEach(c => { if (c.dataset.curso === curso) c.checked = input.checked; }); },
+  cfSugGenerar(fid, curso) { return this.cfSugLanzar(fid, [...document.querySelectorAll('.cf-sug-chk')].filter(c => c.checked && c.dataset.curso === curso).map(c => c.value), curso); },
+  cfSugGenerarTodos(fid) { return this.cfSugLanzar(fid, [...document.querySelectorAll('.cf-sug-chk')].filter(c => c.checked).map(c => c.value), ''); },
+  cfSugLanzar(fid, ids, curso) {
+    if (!ids.length) return toast('Marque al menos un estudiante', 'error');
+    State.cf = { id: fid, modo: 'curso', studentId: '', curso, solo: true, sel: new Set(ids), registrar: true };
+    this.cfGenerar();
+  },
   /** Todas las actas guardadas (para encontrar las que están en el estudiante equivocado). */
   actasGuardadasHtml() {
     const lista = (State.rawEvidences || []).filter(e => this.esActa(e)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -102,7 +166,7 @@ Object.assign(app, {
   const rc = app.renderCartasFmt;
   if (rc) app.renderCartasFmt = function () {
     const r = rc.apply(this, arguments), cont = document.querySelector('[data-view="cartas_fmt"] .stack');
-    if (cont && !cont.querySelector('[data-actas-guardadas]')) { cont.insertAdjacentHTML('beforeend', this.actasGuardadasHtml()); icons(); }
+    if (cont && !cont.querySelector('[data-actas-guardadas]')) { if (cont) { const sec = cont.querySelector('section.panel'); if (sec && !cont.querySelector('[data-sugeridos]')) { sec.insertAdjacentHTML('afterend', this.cfSugSeccion()); icons(); } } }
     return r;
   };
   // Página Asistencia: acta transversal

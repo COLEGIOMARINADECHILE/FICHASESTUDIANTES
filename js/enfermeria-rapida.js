@@ -50,6 +50,8 @@ Object.assign(app, {
         await API.call('registrarEvento', { studentId: s.id, kind: 'enfermeria', date: el('qn-date').value, reason, intervention, observation: el('qn-obs').value.trim(), accidente });
         toast(`Atención registrada para ${this.clean(s.name)}`);
         this.logQuick(s, 'Enfermería');
+        // Accidente con seguro activado: se ofrece la declaración para firmar (después de cerrar esta ventana)
+        if (accidente && accidente.seguro === 'si' && this.segOfrecerDeclaracion) { const sid = s.id, fch = el('qn-date') ? el('qn-date').value : today(); setTimeout(() => this.segOfrecerDeclaracion(sid, fch), 0); }
         if (!soloRapido) DB.load().then(() => this.render()).catch(() => {});
       }
     });

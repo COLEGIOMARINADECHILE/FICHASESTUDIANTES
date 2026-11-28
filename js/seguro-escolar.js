@@ -120,6 +120,7 @@ Object.assign(app, {
           ${fieldHtml('¿Se activó el seguro de accidente escolar?', `<select class="input" id="sg-seguro"><option value="">Por definir</option><option value="si" ${a.seguro === 'si' ? 'selected' : ''}>Sí, se activó</option><option value="no" ${a.seguro === 'no' ? 'selected' : ''}>No se activó</option></select>`)}
           ${fieldHtml('Declaración escaneada (firmada y timbrada)', `<input type="file" class="input" id="sg-file" accept=".pdf,image/*">${a.archivo?.url ? `<span class="cell-sub">Ya adjunta: <a href="${esc(a.archivo.url)}" target="_blank" rel="noopener">${esc(a.archivo.nombre || 'ver archivo')}</a>. Si sube otra, la reemplaza.</span>` : ''}`)}
         </div>
+        ${(() => { const falta = [['fechaAcc', 'fecha del accidente'], ['hora', 'hora del accidente'], ['sexo', 'sexo'], ['anioNac', 'año de nacimiento'], ['calle', 'domicilio'], ['circ', 'circunstancia del accidente'], ['estab', 'establecimiento']].filter(([k]) => !v[k]).map(([, l]) => l); return falta.length ? `<p class="note" data-tone="warn">${ico('alert-triangle')}<span><strong>Complete antes de firmar:</strong> ${esc(falta.join(', '))}.</span></p>` : `<p class="note">${ico('check-circle-2')}Todos los datos principales están completos. Revise y luego imprima.</p>`; })()}
         <details class="subpanel" open><summary><strong>Declaración individual (editable)</strong> <span class="muted small">· se guarda para imprimirla cuando la necesite</span></summary>
           <div class="grid-2">${campo('estab', 'Establecimiento')}${campo('curso', 'Curso')}${campo('ciudad', 'Ciudad')}${campo('comuna', 'Comuna')}${campo('horario', 'Horario del curso', 'Ej: mañana')}${fieldHtml('Fecha de registro', `<input type="date" class="input" id="sg-fechaReg" value="${esc(v.fechaReg || today())}">`)}
             ${campo('ap1', 'Apellido paterno')}${campo('ap2', 'Apellido materno')}${campo('nombres', 'Nombres')}${fieldHtml('Sexo', `<select class="input" id="sg-sexo"><option value="">-</option><option value="1" ${v.sexo === '1' ? 'selected' : ''}>Masculino (1)</option><option value="2" ${v.sexo === '2' ? 'selected' : ''}>Femenino (2)</option></select>`)}
@@ -129,11 +130,27 @@ Object.assign(app, {
             ${campo('test1', 'Testigo a) (si es de trayecto)')}${campo('test1id', 'Cédula del testigo a)')}${campo('test2', 'Testigo b)')}${campo('test2id', 'Cédula del testigo b)')}
             ${fieldHtml('Circunstancia del accidente (cómo ocurrió)', `<textarea class="input" id="sg-circ" rows="3">${esc(v.circ || '')}</textarea>`, 'span-2')}</div>
         </details>
-        <div class="row-actions"><button type="button" class="btn btn--primary" onclick="app.segImprimir(app.segLeer())">${ico('printer')}Imprimir esta declaración (con los datos del estudiante)</button><button type="button" class="btn" onclick="app.segEnBlanco()">${ico('file-down')}Formulario en blanco (imprimir o guardar en PDF)</button></div>
+        <div class="row-actions"><button type="button" class="btn btn--primary" onclick="app.segImprimirGuardado()">${ico('printer')}Guardar y imprimir la declaración para firmar</button><button type="button" class="btn" onclick="app.segEnBlanco()">${ico('file-down')}Formulario en blanco (imprimir o guardar en PDF)</button></div>
         <p class="note">${ico('info')}La declaración debe ser <strong>firmada y timbrada por la Dirección</strong>. En la ventana de impresión elija «Guardar como PDF» si prefiere descargarla.</p>
       </div>`,
       onOk: () => this.segGuardar()
     });
+  },
+  /** Guarda lo escrito en la declaración (sin cerrar la ventana) y luego la imprime, para firmarla. */
+  async segImprimirGuardado() {
+    const v = this.segLeer(), { nursingId } = State.seg || {}, n = State.rawNursings.find(x => sameId(x.id, nursingId));
+    if (n) { try { await DB.patch('nursings', n.id, { accidente: { ...(n.accidente || {}), seguro: (el('sg-seguro') || {}).value || '', declaracion: v, actualizado: today(), actualizadoPor: State.currentUser.name } }); } catch (e) { toast('No se pudo guardar la declaración: ' + e.message, 'error'); return; } }
+    this.segImprimir(v);
+  },
+  /** Tras registrar un accidente con seguro activado: ofrece completar la declaración para firmar, o imprimir en blanco. */
+  async segOfrecerDeclaracion(studentId, fecha) {
+    await DB.load().catch(() => {});
+    const n = (State.rawNursings || []).filter(x => sameId(x.studentId, studentId) && x.accidente && String(x.date) === String(fecha)).sort((a, b) => String(b.id).localeCompare(String(a.id)))[0];
+    const s = State.rawStudents.find(x => sameId(x.id, studentId)); if (!n || !s) return;
+    ui.modal({ title: 'Accidente escolar registrado', icon: 'shield-check', tone: 'enf', size: 'sm', hideOk: true, cancelText: 'Después',
+      body: `<div class="stack"><p class="modal__msg">El seguro escolar quedó activado para <strong>${esc(this.clean(s.name))}</strong>. ¿Quiere preparar la declaración individual para firmarla y timbrarla?</p>
+        <div class="row-actions"><button class="btn btn--primary" onclick="app.segAbrir(${jsq(studentId)}, ${jsq(n.id)})">${ico('edit-3')}Completar la declaración con sus datos</button><button class="btn" onclick="app.segEnBlanco()">${ico('file-down')}Formulario en blanco</button></div></div>` });
+    icons();
   },
   segLeer() { const v = {}; SEG_CAMPOS.concat(['fechaReg']).forEach(k => { const e = el('sg-' + k); if (e) v[k] = e.value.trim(); }); return v; },
   async segGuardar() {
