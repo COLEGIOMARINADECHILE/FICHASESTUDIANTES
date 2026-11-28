@@ -38,6 +38,11 @@ Object.assign(app, {
         return `<li><span class="cal__hora">${esc(h.agenda.hora || '')}</span><div><button type="button" class="link-btn" onclick="app.openStudent(${jsq(h.studentId)})">${esc(s ? this.formatStudentName(this.clean(s.name)) : (h.studentName || 'Estudiante'))}</button><span class="cell-sub">Apoderado(a): ${esc(h.agenda.apoderado || 'sin registrar')}</span></div><button type="button" class="btn btn--sm" onclick="app.agendaAbrir(${jsq(h.id)})">Abrir</button></li>`; }).join('')}</ul>` : '<p class="cal__ayuda">No tiene entrevistas agendadas este día.</p>'}
       <button type="button" class="btn btn--sm btn--primary" onclick="app.calAgendar(${jsq(k)})">${ico('calendar-plus')}Agendar entrevista este día</button></div>`;
   },
+  /** Abre el calendario de entrevistas (desde el menú lateral). */
+  calAbrir() {
+    ui.modal({ title: 'Calendario de entrevistas', icon: 'calendar-days', tone: 'conv', size: 'md', hideOk: true, cancelText: 'Cerrar', body: this.calHtml() });
+    icons();
+  },
   calRefrescar() { const c = document.querySelector('[data-cal]'); if (c) { c.outerHTML = this.calHtml(); icons(); } },
   calMover(delta) { const c = this.calMes(); let m = c.m + delta, y = c.y; if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; } State.calMes = { y, m }; State.calSel = null; this.calRefrescar(); },
   calSeleccionar(k) { State.calSel = State.calSel === k ? null : k; this.calRefrescar(); },
@@ -77,8 +82,8 @@ Object.assign(app, {
   app.renderNav = function () {
     r0.apply(this, arguments);
     const nav = el('nav-menu'); if (!nav) return;
-    nav.querySelectorAll('[data-cal]').forEach(x => x.remove());
+    nav.querySelectorAll('[data-cal-nav]').forEach(x => x.remove());
     const b = [...nav.querySelectorAll('button.nav__item')].find(x => /navigate\('mine'\)/.test(x.getAttribute('onclick') || ''));
-    if (b) { b.insertAdjacentHTML('afterend', this.calHtml()); icons(); }
+    if (b) { b.insertAdjacentHTML('afterend', `<button type="button" class="nav__item" data-cal-nav onclick="app.calAbrir()">${ico('calendar-days')}<span>Calendario de entrevistas</span></button>`); icons(); }
   };
 })();
