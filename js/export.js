@@ -44,10 +44,12 @@ Object.assign(app, {
       if (meta?.extraName) add(meta.extraRole || 'FIRMA', meta.extraName, true);
     }
     add('FUNCIONARIO/A RESPONSABLE', State.currentUser.name, true);
-    add('ENCARGADA DE CONVIVENCIA ESCOLAR', FIRMANTES['ENCARGADA DE CONVIVENCIA ESCOLAR'], studentDoc);
-    add('INSPECTOR/A GENERAL', '', false);
-    add('UNIDAD TÉCNICO PEDAGÓGICA (UTP)', '', false);
-    add('DIRECTORA', FIRMANTES['DIRECTORA'], !studentDoc);
+    // Los nombres salen de Administración → Firmas y funciones (se asignan una sola vez)
+    const fn = (k, def) => (this.firmaNombre ? this.firmaNombre(k) : '') || def || '';
+    add('ENCARGADA DE CONVIVENCIA ESCOLAR', fn('CONVIVENCIA', FIRMANTES['ENCARGADA DE CONVIVENCIA ESCOLAR']), studentDoc);
+    add('INSPECTOR/A GENERAL', fn('INSPECTOR'), false);
+    add('UNIDAD TÉCNICO PEDAGÓGICA (UTP)', fn('UTP'), false);
+    add('DIRECTORA', fn('DIRECTORA', FIRMANTES['DIRECTORA']), !studentDoc);
 
     ui.modal({
       title: 'Opciones de descarga', icon: 'file-down', size: 'md', okText: 'Generar archivo',

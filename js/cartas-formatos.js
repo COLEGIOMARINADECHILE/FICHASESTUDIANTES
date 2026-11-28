@@ -137,7 +137,7 @@ Object.assign(app, {
       const doc = parser.parseFromString(await zip.file(nom).async('string'), 'application/xml'); if (doc.getElementsByTagName('parsererror').length) continue;
       const ps = () => [...doc.getElementsByTagNameNS(CF_W, 'p')];
       // 1) Marcas {{ESTUDIANTE}}, {{CURSO}}, ...
-      ps().forEach(p => { let g = 0; while (g++ < 12) { const m = /\{\{([A-Z_]+)\}\}/.exec(this.cfTextoP(p)); if (!m) break; this.cfReemplazar(p, m[0], D[m[1]] ? D[m[1]] : '________________'); } });
+      ps().forEach(p => { let g = 0; while (g++ < 12) { const m = /\{\{([A-Z_]+)\}\}/.exec(this.cfTextoP(p)); if (!m) break; this.cfReemplazar(p, m[0], D[m[1]] ? D[m[1]] : '＿'.repeat(16)); } }); // sin dato: queda una línea para escribir a mano
       // 2) Etiquetas de tabla («Estudiante», «Curso», «Apoderado(a)»...) → la celda que sigue
       [...doc.getElementsByTagNameNS(CF_W, 'tr')].forEach(tr => {
         const tcs = [...tr.childNodes].filter(n => n.localName === 'tc'); let ultima = '';
@@ -170,6 +170,8 @@ Object.assign(app, {
         }
         g = 0; while (g++ < 12) { const m = /＿{3,}/.exec(this.cfTextoP(p)); if (!m) break; this.cfReemplazar(p, m[0], '_'.repeat(m[0].length)); }
       });
+      // Las líneas que quedaron en blanco (sin dato) vuelven a ser guiones bajos para escribir a mano
+      ps().forEach(p => { let g = 0; while (g++ < 12) { const m = /[＿]{3,}/.exec(this.cfTextoP(p)); if (!m) break; this.cfReemplazar(p, m[0], '_'.repeat(m[0].length)); } });
       // 4) El nombre del estudiante del ejemplo, en el resto del documento, se cambia por el del nuevo estudiante
       if (ejemplo) ps().forEach(p => { let g = 0; while (g++ < 6 && this.cfReemplazar(p, ejemplo, D.ESTUDIANTE)); });
       // 5) Seguro: si el nombre del estudiante no quedó en la carta, se agrega bajo el título
