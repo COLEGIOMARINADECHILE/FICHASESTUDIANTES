@@ -2010,3 +2010,8 @@ button.asj-chip{cursor:pointer;font:inherit}button.asj-chip:hover{filter:brightn
 .cf-sug-main>summary h2{margin:0}
 .icon-btn--accent{background:#fff3cf;border-color:#e3b341;color:#172f57}
 .correo-prev-wrap{margin:10px 0;overflow:auto}
+/* Firmas y funciones por cursos */
+.ff-entry{border:1px solid #d8dee6;border-radius:10px;padding:10px;margin:8px 0;background:#fff}
+.ff-entry__top{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center}
+.ff-cursos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px;margin-top:8px}
+@media (max-width:640px){.ff-entry__top{grid-template-columns:1fr}}

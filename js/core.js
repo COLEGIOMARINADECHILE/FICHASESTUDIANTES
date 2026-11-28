@@ -78,8 +78,8 @@ const DEFAULT_EVAL = {
 };
 
 // Nombres fijos de los cargos directivos (firmas)
-const FIRMANTES = { 'DIRECTORA': 'NICOLE ROMERO PEDREROS', 'ENCARGADA DE CONVIVENCIA ESCOLAR': 'NAYARET CONTRERAS VALLEJOS' };
-const SIG_ROLES = ['DIRECTORA', 'ENCARGADA DE CONVIVENCIA ESCOLAR', 'INSPECTOR/A GENERAL', 'UNIDAD TÉCNICO PEDAGÓGICA (UTP)', 'PROFESOR/A JEFE', 'FUNCIONARIO/A RESPONSABLE', 'ESTUDIANTE', 'APODERADO/A'];
+const FIRMANTES = { 'DIRECTORA': 'NICOLE ROMERO PEDREROS', 'COORDINADORA DE CONVIVENCIA EDUCATIVA': 'NAYARET CONTRERAS VALLEJOS' };
+const SIG_ROLES = ['DIRECTORA', 'COORDINADORA DE CONVIVENCIA EDUCATIVA', 'INSPECTOR/A GENERAL', 'UNIDAD TÉCNICO PEDAGÓGICA (UTP)', 'PROFESOR/A JEFE', 'FUNCIONARIO/A RESPONSABLE', 'ESTUDIANTE', 'APODERADO/A'];
 
 // Texto normativo que se repetía en tres lugares: plan de asistencia, carta compromiso e informes PDF.
 const TXT_INCUMPLIMIENTO = 'En caso de persistir el incumplimiento —ya sea por inasistencia reiterada, falta de puntualidad o no participación en las instancias obligatorias— el establecimiento procederá a realizar la derivación a organismos competentes, tales como el Tribunal de Familia o la Oficina Local de la Niñez (OLN), conforme a la normativa vigente.';

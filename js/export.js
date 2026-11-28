@@ -1,4 +1,4 @@
-﻿/*!
+/*!
  * Trayectoria Educativa — © 2026 Leandro Bascuñán Valdebenito. Todos los derechos reservados.
  * Obra protegida por la Ley N° 17.336 de Propiedad Intelectual (Chile). Prohibida su copia,
  * adaptación o distribución sin autorización escrita del autor: leandro.bascunan@andaliensur.cl
@@ -45,9 +45,10 @@ Object.assign(app, {
     }
     add('FUNCIONARIO/A RESPONSABLE', State.currentUser.name, true);
     // Los nombres salen de Administración → Firmas y funciones (se asignan una sola vez)
-    const fn = (k, def) => (this.firmaNombre ? this.firmaNombre(k) : '') || def || '';
-    add('ENCARGADA DE CONVIVENCIA ESCOLAR', fn('CONVIVENCIA', FIRMANTES['ENCARGADA DE CONVIVENCIA ESCOLAR']), studentDoc);
+    const cur = (this.current && this.current()) ? this.current().curso : '', fn = (k, def) => (this.firmaNombre ? this.firmaNombre(k, cur) : '') || def || '';
+    add('COORDINADORA DE CONVIVENCIA EDUCATIVA', fn('CONVIVENCIA', FIRMANTES['COORDINADORA DE CONVIVENCIA EDUCATIVA']), studentDoc);
     add('INSPECTOR/A GENERAL', fn('INSPECTOR'), false);
+    add('COORDINADOR/A DE CICLO', fn('COORDINADOR'), false); add('ORIENTADOR/A', fn('ORIENTADOR'), false); add('PSICÓLOGO/A', fn('PSICOLOGO'), false); add('TRABAJADOR/A SOCIAL', fn('TRABAJADOR_SOCIAL'), false);
     add('UNIDAD TÉCNICO PEDAGÓGICA (UTP)', fn('UTP'), false);
     add('DIRECTORA', fn('DIRECTORA', FIRMANTES['DIRECTORA']), !studentDoc);
 
