@@ -292,15 +292,50 @@ Object.assign(app, {
     }).filter(r => r.run || r.nombre);
   },
 
+  /** «Certificado Anual de Estudio» (uno por estudiante): calificación final por asignatura, promedio general y asistencia. */
+  parseCertificadosAnuales(text, fileName) {
+    const N = t => this.normalizarTexto(t), pal = '[A-Za-zÁÉÍÓÚÑáéíóúñ]+';
+    const rowRe = new RegExp(`^(.*?[A-Za-zÁÉÍÓÚÑáéíóúñ)])\\s+(\\d{1,2}[.,]\\d|--)\\s+(?:--|${pal}(?:\\s+coma\\s+${pal})?)$`);
+    const bloques = text.split(/(?=Certificado Anual de Estudio)/i).filter(b => /Certificado Anual de Estudio/i.test(b) && /R\.?\s*U\.?\s*N/i.test(b));
+    return bloques.map(b => {
+      const lines = b.split('\n').map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), plano = lines.join(' ');
+      const run = (plano.match(/R\.?\s*U\.?\s*N\.?\s*N?°?\s*([0-9.]{6,12}-?[0-9Kk])/i) || [])[1] || '';
+      const nombreRaw = ((plano.match(/(?:situaci[oó]n final a|otorga el presente certificado[^.]*?\sa)\s+(.+?),?\s+R\.?\s*U\.?\s*N/i) || [])[1] || '').trim();
+      const cursoTxt = ((plano.match(/,\s*del\s+(.+?)\s+de\s+Ense[ñn]anza/i) || [])[1] || '').trim();
+      const asignaturas = [];
+      lines.forEach(l => {
+        if (/^(Promedio|Porcentaje|Cifra|SECTOR|Calificaci|En consecuencia|Observaciones)/i.test(l)) return;
+        const m = l.match(rowRe); if (m) asignaturas.push({ nombre: m[1].trim(), valores: [m[2]] });
+      });
+      const iJefe = lines.findIndex(l => /^Profesor\(a\) Jefe/i.test(l));
+      const cleanRun = this.limpiarRut(run), nombre = this.nombreDesdeExcel(nombreRaw);
+      let est = State.rawStudents.find(x => this.limpiarRut(x.rut) === cleanRun || String(x.id).toUpperCase() === cleanRun);
+      if (!est && nombre) est = State.rawStudents.find(x => N(x.name) === N(nombre));
+      return {
+        archivo: fileName, nombre, run, cleanRun, cursoTxt, curso: ALL_COURSES.find(c => N(c) === N(cursoTxt)) || cursoTxt,
+        // Los nombres del profesor jefe y del director salen en la misma línea: si no se pueden separar, se usa el profesor jefe asignado al curso
+        profesorJefe: (iJefe > 0 && lines[iJefe - 1].split(' ').length <= 6) ? lines[iJefe - 1] : (this.profJefeOf(ALL_COURSES.find(c => N(c) === N(cursoTxt)) || cursoTxt) || ''), periodo: 'Certificado anual', columnas: ['Final'], asignaturas,
+        promedioGeneral: ((lines.find(l => /^Promedio General/i.test(l)) || '').match(/(\d{1,2}[.,]\d)/) || [])[1] || '',
+        asistencia: { trabajados: '', asistidos: '', inasistencias: '', promedio: ((plano.match(/Porcentaje de Asistencia\s+([\d.,]+)\s*%/i) || [])[1] || '') },
+        anio: ((plano.match(/A[ñn]o escolar\s+(\d{4})/i) || [])[1] || ''), situacion: ((plano.match(/En consecuencia:\s*(.+?)(?:\s*Observaciones:|$)/i) || [])[1] || '').trim(),
+        studentId: est ? String(est.id) : null, crear: true
+      };
+    }).filter(r => (r.run || r.nombre) && r.asignaturas.length);
+  },
+
   async handleGradesPdf(e) {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
     const done = ui.busy('Leyendo notas', 'Extrayendo los informes de calificaciones...');
     try {
       let reports = [];
-      for (const f of files) reports = reports.concat(this.parseGradeReports(await this.pdfText(f), f.name));
-      if (!reports.length) throw new Error('No se encontraron informes de calificaciones en el archivo.');
-      State.gradesImport = { reports, anio: today().slice(0, 4) };
+      for (const f of files) {
+        const txt = await this.pdfText(f);
+        // Certificado Anual de Estudio (un estudiante) o Informe de Calificaciones (uno o varios)
+        reports = reports.concat(/Certificado Anual de Estudio/i.test(txt) ? this.parseCertificadosAnuales(txt, f.name) : this.parseGradeReports(txt, f.name));
+      }
+      if (!reports.length) throw new Error('No se encontraron informes de calificaciones ni certificados anuales en el archivo.');
+      State.gradesImport = { reports, anio: (reports.find(r => r.anio) || {}).anio || today().slice(0, 4) };
       done();
       ui.modal({ title: `Revisar notas: ${reports.length} estudiante(s)`, icon: 'graduation-cap', tone: 'pie', size: 'xl', okText: 'Guardar notas', body: '<div id="grades-import-content"></div>', onOk: () => this.confirmGrades() });
       this.renderGradesReview();
@@ -356,7 +391,7 @@ Object.assign(app, {
       const ops = [];
       let actualizados = 0, creados = 0, omitidos = 0;
       g.reports.forEach(r => {
-        const rec = { anio, periodo: r.periodo, curso: r.cursoTxt, profesorJefe: r.profesorJefe, columnas: r.columnas, asignaturas: r.asignaturas, promedioGeneral: r.promedioGeneral, asistencia: r.asistencia, archivo: r.archivo, cargado: today(), cargadoPor: State.currentUser.name };
+        const rec = { anio, periodo: r.periodo, curso: r.cursoTxt, profesorJefe: r.profesorJefe, columnas: r.columnas, asignaturas: r.asignaturas, promedioGeneral: r.promedioGeneral, asistencia: r.asistencia, ...(r.situacion ? { situacionFinal: r.situacion } : {}), archivo: r.archivo, cargado: today(), cargadoPor: State.currentUser.name };
         if (r.studentId) {
           const raw = State.rawStudents.find(x => sameId(x.id, r.studentId));
           ops.push({ col: 'students', id: r.studentId, data: { calificaciones: { ...(raw?.calificaciones || {}), [anio]: rec } }, merge: true });
