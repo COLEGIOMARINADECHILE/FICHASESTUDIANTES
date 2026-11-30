@@ -2015,3 +2015,16 @@ button.asj-chip{cursor:pointer;font:inherit}button.asj-chip:hover{filter:brightn
 .ff-entry__top{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center}
 .ff-cursos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px;margin-top:8px}
 @media (max-width:640px){.ff-entry__top{grid-template-columns:1fr}}
+/* Tarjeta de la persona en el panel lateral: compacta, se amplía con la flecha */
+.side__user[data-compacto="1"]{display:flex;align-items:center;gap:var(--space-2xs);padding:var(--space-2xs) var(--space-xs)}
+.side__user[data-compacto="1"] .who{flex:1;min-width:0}
+.side__user[data-compacto="1"] .who__role,.side__user[data-compacto="1"] .side__slep{display:none!important}
+.side__user[data-compacto="1"]{flex-wrap:wrap}
+.side__user[data-compacto="1"] .autoria-menu{flex:1 0 100%;font-size:.6rem;padding:.1rem 0;margin-top:0;line-height:1.2}
+.side__user[data-compacto="1"] .x-oculto,.side__user[data-compacto="1"] .app-version{display:none!important}
+.side__user[data-compacto="1"] .who .avatar{width:1.9rem;height:1.9rem;flex:none}
+.side__user[data-compacto="1"] .who__actions{display:flex;gap:2px;flex:none}
+.side__user[data-compacto="1"] .side-btn:not(.side-user-toggle){font-size:0;padding:.35rem;min-width:2rem;justify-content:center;gap:0}
+.side__user[data-compacto="1"] .side-btn .ico{font-size:1rem}
+.side-user-toggle{padding:.35rem;min-width:2rem;justify-content:center}
+.side__user[data-compacto="0"] .who__actions{grid-template-columns:auto 1fr auto}
