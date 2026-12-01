@@ -2028,3 +2028,18 @@ button.asj-chip{cursor:pointer;font:inherit}button.asj-chip:hover{filter:brightn
 .side__user[data-compacto="1"] .side-btn .ico{font-size:1rem}
 .side-user-toggle{padding:.35rem;min-width:2rem;justify-content:center}
 .side__user[data-compacto="0"] .who__actions{grid-template-columns:auto 1fr auto}
+/* Asignar cursos por persona */
+.asgp{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:14px;margin-top:10px}
+.asgp-lista{display:grid;gap:4px;align-content:start;max-height:65vh;overflow:auto;padding-right:4px}
+.asgp-item{display:grid;gap:2px;text-align:left;padding:8px 10px;border:1px solid #d8dee6;border-radius:10px;background:#fff;cursor:pointer}
+.asgp-item:hover{border-color:#9db0d3}
+.asgp-item.is-sel{border-color:#172f57;box-shadow:inset 0 0 0 1px #172f57;background:#eef2fa}
+.asgp-card{border:1px solid #d8dee6;border-radius:12px;padding:12px;background:#fff}
+.asgp-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.asgp-head h3{margin:0}
+.asgp-ciclo{border:1px solid #e1e6ee;border-radius:10px;margin:10px 0;padding:8px 10px}
+.asgp-ciclo legend{font-weight:700;padding:0 6px}
+.asgp-cursos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 10px;margin-top:6px}
+.asgv{margin-bottom:8px}
+.rge-ver{margin-left:auto}
+@media (max-width:760px){.asgp{grid-template-columns:1fr}.asgp-lista{max-height:30vh}}

@@ -32,7 +32,7 @@ Object.assign(app, {
     const f = State.rge = State.rge || { q: '', perfil: '', orden: 'mas' }, todos = this.regVeTodos(), per = this.gsPeriodo();
     let gs = this.regDatos();
     const q = GS_NORM(f.q);
-    gs = gs.filter(g => (!f.perfil || (g.u?.role || 'Otros') === f.perfil) && (!q || GS_NORM(`${g.nombre} ${g.u?.customRole || ''}`).includes(q)));
+    gs = gs.filter(g => (!f.perfil || (f.perfil === '__jefes' ? this.regEsJefe(g.u) : (g.u?.role || 'Otros') === f.perfil)) && (!q || GS_NORM(`${g.nombre} ${g.u?.customRole || ''}`).includes(q)));
     gs.sort(f.orden === 'az' ? (a, b) => a.nombre.localeCompare(b.nombre, 'es') : (a, b) => b.filas.length - a.filas.length || a.nombre.localeCompare(b.nombre, 'es'));
     const total = gs.reduce((t, g) => t + g.filas.length, 0), distintos = new Set(gs.flatMap(g => g.filas.map(x => String(x.h.studentId)))).size;
     const perfiles = [...new Set(this.regDatos().map(g => g.u?.role || 'Otros'))].sort();
@@ -51,7 +51,7 @@ Object.assign(app, {
       const mt = g.u ? this.entrevistaMetricas(g.u, per, idx) : null;
       const cob = mt && mt.pct !== null ? `<span class="rge-barra" title="Estudiantes distintos entrevistados de los cursos que atiende">${this.gsBarra(mt.pct, `Cobertura: ${mt.cubiertos} de ${mt.meta} (${mt.pct} %)`)}</span>` : '';
       const lista = g.filas.slice().sort((a, b) => String(b.h.date).localeCompare(String(a.h.date)));
-      return `<details class="rge-func"><summary><span class="rge-n">${g.filas.length}</span><span class="rge-nom"><strong>${esc(g.nombre)}</strong><span class="muted small">${esc(g.u?.customRole || g.u?.role || '')}</span></span>
+      return `<details class="rge-func"><summary><span class="rge-n">${g.filas.length}</span><span class="rge-nom"><strong>${esc(g.nombre)}</strong><span class="muted small">${esc(g.u?.customRole || g.u?.role || '')}</span><button type="button" class="btn btn--sm rge-ver" onclick="event.preventDefault(); event.stopPropagation(); app.regVerPersona(${jsq(g.id)})">${ico('users')}A quiénes entrevistó</button></span>
           <span class="rge-met">${sts.size} estudiante${sts.size === 1 ? '' : 's'} · último ${fmtDate(ult)}${metaN ? `<span class="rge-barra">${this.gsBarra(mt0.pctNum, `Meta: ${mt0.hechas} de ${metaN} (${mt0.pctNum} %)`)}</span>` : ''}${cob}</span></summary>
         <div class="chips">${Object.entries(cursos).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<span class="dia-pct" data-level="medio">${esc(c)}: ${n}</span>`).join(' ')}</div>
         <div class="table-wrap"><table class="table table--dense"><thead><tr><th>Fecha</th><th>Estudiante</th><th>Curso</th><th>Tipo</th><th>Motivo</th></tr></thead><tbody>
@@ -67,7 +67,7 @@ Object.assign(app, {
           <div class="stat" data-tone="${this.gsTono(pctMeta)}"><span class="stat__num num">${pctMeta === null ? '-' : pctMeta + ' %'}</span><span class="stat__label">${pctMeta === null ? 'Meta de entrevistas sin definir o sin semestre' : 'De la meta de entrevistas cumplida'}</span></div>` : ''}
           <div class="stat"><span class="stat__num num">${gs.length ? String(Math.round(total / gs.length * 10) / 10).replace('.', ',') : '-'}</span><span class="stat__label">Promedio por funcionario</span></div></div>
         ${todos ? `<div class="filters">${fieldHtml('Buscar funcionario', `<input type="search" class="input" id="rge-q" value="${esc(f.q)}" placeholder="Nombre o cargo" oninput="State.rge.q=this.value; clearTimeout(app._rgeT); app._rgeT=setTimeout(() => { app.renderRegistroEntrevistas(); const i = el('rge-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250)">`)}
-          ${fieldHtml('Perfil', `<select class="input" onchange="State.rge.perfil=this.value; app.renderRegistroEntrevistas()"><option value="">Todos</option>${options(perfiles, f.perfil)}</select>`)}
+          ${fieldHtml('Perfil', `<select class="input" onchange="State.rge.perfil=this.value; app.renderRegistroEntrevistas()"><option value="">Todos</option><option value="__jefes" ${f.perfil === '__jefes' ? 'selected' : ''}>Profesores jefes</option>${options(perfiles, f.perfil)}</select>`)}
           ${fieldHtml('Ordenar', `<select class="input" onchange="State.rge.orden=this.value; app.renderRegistroEntrevistas()">${options([['mas', 'Más entrevistas primero'], ['az', 'Nombre: A a la Z']], f.orden)}</select>`)}</div>` : ''}</section>
       ${todos ? `<section class="panel"><div class="panel__head"><h2>${ico('bar-chart-3')}Avance por curso</h2></div>
         <p class="muted small">Estudiantes distintos que han tenido al menos una entrevista en el período, sobre el total de estudiantes del curso.</p>
