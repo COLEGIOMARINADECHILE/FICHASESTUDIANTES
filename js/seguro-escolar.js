@@ -16,7 +16,8 @@
 // - Carga masiva de declaraciones escaneadas.
 // =====================================================================
 const SEG_CAMPOS = ['estab', 'ciudad', 'comuna', 'curso', 'horario', 'fechaReg', 'ap1', 'ap2', 'nombres', 'sexo', 'anioNac', 'edad', 'calle', 'numero', 'poblacion', 'comunaRes', 'ciudadRes', 'hora', 'fechaAcc', 'tipoAcc', 'test1', 'test1id', 'test2', 'test2id', 'circ'];
-const SEG_DIAS = ['DOMINGO', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO'];
+const SEG_COMUNAS = ['CONCEPCIÓN', 'CHIGUAYANTE', 'CORONEL', 'FLORIDA', 'HUALPÉN', 'HUALQUI', 'LOTA', 'PENCO', 'SAN PEDRO DE LA PAZ', 'SANTA JUANA', 'TALCAHUANO', 'TOMÉ']; // provincia de Concepción
+const SEG_DIAS =['DOMINGO', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO'];
 
 Object.assign(app, {
   // ---------------- DATOS DE LA DECLARACIÓN ----------------
@@ -28,11 +29,23 @@ Object.assign(app, {
     const edad = fn && !isNaN(fn) ? String(Math.floor((Date.now() - fn) / 31557600000)) : '';
     const fecha = n?.date || today();
     return {
-      estab: prev.estab || 'Colegio Marina de Chile', ciudad: prev.ciudad || '', comuna: prev.comuna || '', curso: s.curso || this.courseNameOf(s), horario: prev.horario || '',
+      estab: prev.estab || 'Colegio Marina de Chile', ciudad: 'CONCEPCIÓN', comuna: 'CONCEPCIÓN', curso: s.curso || this.courseNameOf(s), horario: prev.horario || '',
       fechaReg: today(), ap1, ap2, nombres, sexo: /^f/i.test(s.sexo || s.genero || '') ? '2' : /^m/i.test(s.sexo || s.genero || '') ? '1' : '', anioNac: fn && !isNaN(fn) ? String(fn.getFullYear()) : '', edad,
-      calle: s.direccion || s.contacto?.direccion || '', numero: '', poblacion: '', comunaRes: prev.comuna || '', ciudadRes: prev.ciudad || '',
+      ...this.segDomicilio(s),
       hora: '', fechaAcc: fecha, tipoAcc: '2', test1: '', test1id: '', test2: '', test2id: '', circ: n ? [n.reason, n.intervention].filter(Boolean).join('. ') : ''
     };
+  },
+  /** Domicilio del estudiante desde su ficha (matrícula). Separa calle, número y población; comuna y ciudad: las de la ficha o CONCEPCIÓN. */
+  segDomicilio(s) {
+    const m = s.matricula || {}, c = s.contacto || {};
+    let calle = m.calle || '', numero = m.numero || '', poblacion = m.poblacion || m.villa || '';
+    if (!calle) {
+      const raw = String(s.direccion || c.direccion || m.direccion || '').trim();
+      const x = raw.match(/^(.*?)[\s,]+(?:N[°º.]?\s*|NRO\.?\s*|#\s*)?(\d+[A-Za-z]?)\b[\s,]*(.*)$/i);
+      if (x) { calle = x[1].trim(); numero = numero || x[2]; poblacion = poblacion || x[3].trim(); } else calle = raw;
+    }
+    const up = v => String(v || '').trim().toUpperCase();
+    return { calle: up(calle), numero: String(numero || '').trim(), poblacion: up(poblacion), comunaRes: (this.fmComuna ? this.fmComuna(m.comuna || s.comuna) : up(m.comuna || s.comuna)) || 'CONCEPCIÓN', ciudadRes: up(m.ciudad || s.ciudad) || (this.fmComuna ? this.fmComuna(m.comuna || s.comuna) : up(m.comuna || s.comuna)) || 'CONCEPCIÓN' };
   },
   segDia(fecha) { const d = fecha ? new Date(fecha + 'T12:00:00') : null; return d && !isNaN(d) ? SEG_DIAS[d.getDay()] : ''; },
   /** Hoja imprimible de la Declaración Individual de Accidente Escolar (formato original del ISL), rellenada o en blanco. Cabe en una página carta. */
@@ -109,7 +122,9 @@ Object.assign(app, {
   segAbrir(studentId, nursingId) {
     const s = State.rawStudents.find(x => sameId(x.id, studentId)), n = State.rawNursings.find(x => sameId(x.id, nursingId));
     if (!s || !n) return;
-    const a = n.accidente || {}, v = { ...this.segDefaults(s, n), ...(a.declaracion || {}) };
+    const a = n.accidente || {}, def = this.segDefaults(s, n), v = { ...def };
+    Object.entries(a.declaracion || {}).forEach(([k, x]) => { if (x !== '' && x != null) v[k] = x; }); // lo ya escrito manda; lo vacío se completa con la ficha
+    v.ciudad = 'CONCEPCIÓN'; v.comuna = 'CONCEPCIÓN'; // el colegio siempre está en Concepción
     State.seg = { studentId, nursingId, archivo: a.archivo || null };
     const campo = (k, label, ph = '', cls = '') => fieldHtml(label, `<input class="input" id="sg-${k}" value="${esc(v[k] || '')}" placeholder="${esc(ph)}">`, cls);
     ui.modal({
@@ -124,7 +139,7 @@ Object.assign(app, {
         <details class="subpanel" open><summary><strong>Declaración individual (editable)</strong> <span class="muted small">· se guarda para imprimirla cuando la necesite</span></summary>
           <div class="grid-2">${campo('estab', 'Establecimiento')}${campo('curso', 'Curso')}${campo('ciudad', 'Ciudad')}${campo('comuna', 'Comuna')}${campo('horario', 'Horario del curso', 'Ej: mañana')}${fieldHtml('Fecha de registro', `<input type="date" class="input" id="sg-fechaReg" value="${esc(v.fechaReg || today())}">`)}
             ${campo('ap1', 'Apellido paterno')}${campo('ap2', 'Apellido materno')}${campo('nombres', 'Nombres')}${fieldHtml('Sexo', `<select class="input" id="sg-sexo"><option value="">-</option><option value="1" ${v.sexo === '1' ? 'selected' : ''}>Masculino (1)</option><option value="2" ${v.sexo === '2' ? 'selected' : ''}>Femenino (2)</option></select>`)}
-            ${campo('anioNac', 'Año de nacimiento')}${campo('edad', 'Edad')}${campo('calle', 'Domicilio: calle')}${campo('numero', 'N°')}${campo('poblacion', 'Población / villa')}${campo('comunaRes', 'Comuna de residencia')}${campo('ciudadRes', 'Ciudad de residencia')}
+            ${campo('anioNac', 'Año de nacimiento')}${campo('edad', 'Edad')}${campo('calle', 'Domicilio: calle')}${campo('numero', 'N°')}${campo('poblacion', 'Población / villa')}${(() => { const en = SEG_COMUNAS.includes(v.comunaRes); return fieldHtml('Comuna de residencia', `<select class="input" id="sg-comunaRes" onchange="app.segComunaCambio()">${SEG_COMUNAS.map(c => `<option value="${esc(c)}" ${v.comunaRes === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}<option value="__otra" ${!en ? 'selected' : ''}>Otra (otra provincia o región)…</option></select><input class="input" id="sg-comunaOtra" style="margin-top:6px" placeholder="Escriba la comuna" value="${en ? '' : esc(v.comunaRes || '')}" ${en ? 'hidden' : ''}>`); })()}${campo('ciudadRes', 'Ciudad de residencia')}
             ${fieldHtml('Fecha del accidente', `<input type="date" class="input" id="sg-fechaAcc" value="${esc(v.fechaAcc || '')}">`)}${fieldHtml('Hora del accidente', `<input type="time" class="input" id="sg-hora" value="${esc(v.hora || '')}">`)}
             ${fieldHtml('Tipo de accidente', `<select class="input" id="sg-tipoAcc"><option value="2" ${v.tipoAcc !== '1' ? 'selected' : ''}>En la escuela (2)</option><option value="1" ${v.tipoAcc === '1' ? 'selected' : ''}>De trayecto (1)</option></select>`)}<span></span>
             ${campo('test1', 'Testigo a) (si es de trayecto)')}${campo('test1id', 'Cédula del testigo a)')}${campo('test2', 'Testigo b)')}${campo('test2id', 'Cédula del testigo b)')}
@@ -144,15 +159,28 @@ Object.assign(app, {
   },
   /** Tras registrar un accidente con seguro activado: ofrece completar la declaración para firmar, o imprimir en blanco. */
   async segOfrecerDeclaracion(studentId, fecha) {
-    await DB.load().catch(() => {});
-    const n = (State.rawNursings || []).filter(x => sameId(x.studentId, studentId) && x.accidente && String(x.date) === String(fecha)).sort((a, b) => String(b.id).localeCompare(String(a.id)))[0];
+    // Se muestra al tiro con lo que ya está en memoria; solo si aún no está la atención, se recarga
+    const buscar = () => (State.rawNursings || []).filter(x => sameId(x.studentId, studentId) && x.accidente && String(x.date) === String(fecha)).sort((a, b) => String(b.id).localeCompare(String(a.id)))[0];
+    let n = buscar();
+    if (!n) { await DB.load().catch(() => {}); n = buscar(); }
     const s = State.rawStudents.find(x => sameId(x.id, studentId)); if (!n || !s) return;
     ui.modal({ title: 'Accidente escolar registrado', icon: 'shield-check', tone: 'enf', size: 'sm', hideOk: true, cancelText: 'Después',
       body: `<div class="stack"><p class="modal__msg">El seguro escolar quedó activado para <strong>${esc(this.clean(s.name))}</strong>. ¿Quiere preparar la declaración individual para firmarla y timbrarla?</p>
         <div class="row-actions"><button class="btn btn--primary" onclick="app.segAbrir(${jsq(studentId)}, ${jsq(n.id)})">${ico('edit-3')}Completar la declaración con sus datos</button><button class="btn" onclick="app.segEnBlanco()">${ico('file-down')}Formulario en blanco</button></div></div>` });
     icons();
   },
-  segLeer() { const v = {}; SEG_CAMPOS.concat(['fechaReg']).forEach(k => { const e = el('sg-' + k); if (e) v[k] = e.value.trim(); }); return v; },
+  segLeer() {
+    const v = {}; SEG_CAMPOS.concat(['fechaReg']).forEach(k => { const e = el('sg-' + k); if (e) v[k] = e.value.trim(); });
+    if (v.comunaRes === '__otra') v.comunaRes = (el('sg-comunaOtra')?.value || '').trim().toUpperCase();
+    return v;
+  },
+  /** Al elegir comuna de residencia: «Otra» muestra el cuadro para escribirla; si la ciudad era la comuna anterior, se actualiza. */
+  segComunaCambio() {
+    const sel = el('sg-comunaRes'), otra = el('sg-comunaOtra'), ciu = el('sg-ciudadRes'); if (!sel) return;
+    const esOtra = sel.value === '__otra'; otra.hidden = !esOtra; if (esOtra) otra.focus();
+    const prev = sel.dataset.prev || ''; if (ciu && !esOtra && (!ciu.value.trim() || ciu.value.trim().toUpperCase() === prev || ciu.value.trim().toUpperCase() === 'CONCEPCIÓN')) ciu.value = sel.value;
+    sel.dataset.prev = esOtra ? '' : sel.value;
+  },
   async segGuardar() {
     const { studentId, nursingId, archivo } = State.seg || {}; const n = State.rawNursings.find(x => sameId(x.id, nursingId)), s = State.rawStudents.find(x => sameId(x.id, studentId)); if (!n || !s) return;
     const f = el('sg-file').files[0]; let arch = archivo;

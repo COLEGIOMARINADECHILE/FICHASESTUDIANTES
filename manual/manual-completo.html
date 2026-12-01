@@ -53,7 +53,7 @@
   <h1>Trayectoria Escolar</h1>
   <p><strong>Manual de uso completo</strong></p>
   <p>Seguimiento de estudiantes, convivencia escolar, asistencia, enfermería, entrevistas agendadas, cartas de compromiso, PIE, reuniones, consejo de promoción y ficha de traspaso</p>
-  <p><em>Actualizado a la versión 2027-01-02d · diciembre de 2026</em></p>
+  <p><em>Actualizado a la versión 2027-01-02f · diciembre de 2026</em></p>
   <p class="aut">Plataforma creada por <strong>Leandro Bascuñán Valdebenito</strong> · © 2026. Todos los derechos reservados.<br>Información confidencial (Ley N° 21.719 sobre protección de datos personales).</p>
 </div>
 
@@ -207,7 +207,7 @@
 <h3>Declaración individual de accidente escolar</h3>
 <ol class="pasos">
 <li>En la atención, presione <span class="btn">Declaración y seguro</span> (o acepte la ventana que aparece al registrar un accidente con seguro activado).</li>
-<li>El formulario (formato del Instituto de Seguridad Laboral) se completa con los datos del estudiante. Un aviso amarillo indica <strong>qué datos faltan</strong> (hora, circunstancia, domicilio, etc.); agréguelos o corríjalos.</li>
+<li>El formulario (formato del Instituto de Seguridad Laboral) se completa solo con los datos del estudiante tomados de su ficha de matrícula (nombres, sexo, fecha de nacimiento, curso, domicilio y comuna). La ventana se abre al tiro. <strong>Ciudad y comuna del colegio siempre son CONCEPCIÓN</strong>; la comuna de residencia se elige de la lista de la provincia de Concepción (o «Otra» para escribir otra comuna o región). Un aviso amarillo indica <strong>qué datos faltan</strong> (hora, circunstancia, domicilio, etc.); agréguelos o corríjalos.</li>
 <li>Presione <span class="btn">Guardar y imprimir la declaración para firmar</span>: queda guardada y se imprime en una página.</li>
 <li>La declaración debe ser <strong>firmada y timbrada por la Dirección</strong>. Luego puede subir el escaneo firmado en la misma ventana, o subir varios a la vez con la carga masiva de declaraciones.</li>
 </ol>
@@ -428,6 +428,7 @@
 <tr><td>Nombre, logos e IA</td><td>Nombre y subtítulo de la plataforma, logos, imágenes de portada y claves de IA.</td></tr>
 <tr><td>Normativas IA</td><td>Normativas que la IA usa como referencia.</td></tr>
 <tr><td>Traspasar datos</td><td>Complementa el sistema con un respaldo de la base antigua (Firebase) <strong>sin perder nada</strong>: primero se presiona <em>Revisar qué se agregaría</em> (muestra por cada tipo de dato cuántos registros son nuevos, cuántos se completan y cuántos quedan igual; todavía no se modifica nada) y luego <em>Complementar sin perder datos</em>. Lo que ya está en el sistema, y las claves, <strong>no se reemplazan ni se borran</strong>: solo se agregan los registros que faltan y los datos que estaban vacíos. Antes de copiar se descarga una copia de seguridad automática. Se puede repetir sin duplicar. El respaldo se obtiene abriendo <span class="menu">herramientas/exportar-firebase.html</span> en el computador.</td></tr>
+<tr><td>Fichas de matrícula</td><td>Vincula la plataforma con la planilla <em>«Fichas de Matrícula – Base de datos»</em>. De ahí se toman los <strong>datos del estudiante, su domicilio, los apoderados y sus correos</strong>; se actualiza sola al ingresar (cada 12 horas) y a mano con <em>Actualizar estudiantes desde las fichas</em>. Lo que se corrige en la plataforma (<em>Contacto del apoderado</em> y <em>Domicilio del estudiante</em>, en la ficha del estudiante) <strong>también queda en la ficha de matrícula</strong>. Nunca se borra nada: si la ficha trae un dato vacío, se conserva el que ya estaba. <em>Probar la conexión y ver columnas</em> muestra si la planilla responde y qué columnas encuentra.</td></tr>
 <tr><td>Año escolar</td><td>Cerrar el año y consultar años archivados (ver capítulo 24).</td></tr>
 <tr><td>Respaldo</td><td>Descargar un respaldo completo y restaurarlo (agrega o actualiza, no borra).</td></tr>
 <tr><td>Presentaciones</td><td>Estilo de todas las presentaciones.</td></tr>

@@ -53,6 +53,7 @@
     ['Traspasar datos desde Firebase (solo complementa)', 'Administración › Traspasar datos', 'firebase traspasar traspaso migrar datos antiguos respaldo complementar base de datos', 'Administración', adminTab('migration')],
     ['Descargar o restaurar un respaldo', 'Administración › Respaldo', 'respaldo backup copia seguridad descargar restaurar', 'Administración', adminTab('respaldo')],
     ['Ver el espacio de almacenamiento (Drive)', 'Administración › Almacenamiento', 'espacio drive almacenamiento archivos lleno', 'Administración', adminTab('espacio')],
+    ['Actualizar datos desde las fichas de matrícula (dirección, apoderados, correos)', 'Administración › Fichas de matrícula', 'fichas matricula direccion apoderado correo actualizar sincronizar vincular base de datos domicilio', 'Administración', adminTab('fichas')],
     ['Normativas para la IA', 'Administración › Normativas IA', 'normativa reglamento convivencia protocolo ia documentos', 'Administración', adminTab('knowledge')]
   ].map(([t, r, k, m, go]) => ({ t, r, k, m, go, nt: norm(t), nk: norm(t + ' ' + r + ' ' + k) }));
 
