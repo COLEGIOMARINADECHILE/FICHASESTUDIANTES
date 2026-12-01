@@ -53,7 +53,7 @@
   <h1>Trayectoria Escolar</h1>
   <p><strong>Manual de uso completo</strong></p>
   <p>Seguimiento de estudiantes, convivencia escolar, asistencia, enfermería, entrevistas agendadas, cartas de compromiso, PIE, reuniones, consejo de promoción y ficha de traspaso</p>
-  <p><em>Actualizado a la versión 2027-01-01v · noviembre de 2026</em></p>
+  <p><em>Actualizado a la versión 2027-01-02d · diciembre de 2026</em></p>
   <p class="aut">Plataforma creada por <strong>Leandro Bascuñán Valdebenito</strong> · © 2026. Todos los derechos reservados.<br>Información confidencial (Ley N° 21.719 sobre protección de datos personales).</p>
 </div>
 
@@ -143,7 +143,9 @@
 <tr><td>Informes y datos</td><td>Cargas masivas · Bitácora</td><td>Importaciones; quién hizo qué y cuándo (solo quien tiene permiso).</td></tr>
 <tr><td>Plataforma</td><td>Manual de uso · Administración</td><td>Este manual; configuración (solo administradores).</td></tr>
 </table>
-<div class="caja ok"><strong>Botón «Volver»</strong>En las páginas internas aparece <em>Volver</em> arriba: lo lleva a la pantalla anterior (por ejemplo, de una ficha de estudiante a la lista de donde venía) sin perder dónde estaba.</div>
+<div class="caja ok"><strong>Botón «Volver»</strong>En las páginas internas aparece <em>Volver</em> arriba: lo lleva a la pantalla anterior (por ejemplo, de una ficha de estudiante a la lista de donde venía) sin perder dónde estaba. Si usted venía desde una <strong>ventana</strong> (las entrevistas de un curso, las de una persona, el calendario o el aviso de la portada) y pincha un nombre para ver la ficha, al presionar <em>Volver</em> esa ventana se abre de nuevo tal como la dejó.</div>
+<h3>Buscador «¿Qué desea hacer?»</h3>
+<p>Arriba del menú hay un cuadro de búsqueda (atajo: <strong>Ctrl + K</strong> o la tecla <strong>/</strong>). Escriba lo que quiere hacer con sus palabras —por ejemplo <em>agendar entrevista</em>, <em>cambiar clave</em>, <em>subir notas</em>, <em>crear usuario</em>, <em>carta de compromiso</em>, <em>feriados</em>, <em>firebase</em>— o el <strong>nombre o RUN de un estudiante</strong>. Aparecen las opciones que coinciden, con la ruta completa (por ejemplo «Administración › Correos»). Elija una con el mouse o con las flechas y <strong>Enter</strong>: la plataforma lo lleva directo y <strong>marca en el menú</strong> dónde quedó, para que no se pierda. Solo ofrece lo que su perfil puede usar.</p>
 <div class="caja ok"><strong>Avisos y confirmaciones</strong>Los mensajes verdes de confirmación desaparecen solos. Los avisos importantes se pueden cerrar con la X. Al ingresar puede aparecer una ventana con las <strong>entrevistas que tiene hoy</strong> (o mañana temprano): ciérrela o ábrala desde ahí.</div>
 
 <h2 id="c4">4. Panel principal</h2>
@@ -391,7 +393,7 @@
 <h2 id="c20">20. Resumen por cursos y reportes</h2>
 <ul>
 <li><span class="menu">Resumen por cursos</span>: tabla comparativa de registros por curso, con descarga.</li>
-<li><span class="menu">Registro de entrevistas</span> (en «Equipos y reuniones»): las entrevistas del período separadas por perfil y por funcionario, con cuántas realizó, a qué cursos y cuántos estudiantes distintos. Quien tiene acceso a todos los reportes ve a todos; los demás ven las suyas.</li>
+<li><span class="menu">Registro de entrevistas</span> (en «Equipos y reuniones»): todas las entrevistas del período (de la plataforma y las hechas en papel) separadas por perfil y por funcionario, con cuántas realizó, a qué cursos y cuántos estudiantes distintos. Quien tiene acceso a todos los reportes ve a todos; los demás ven las suyas. Pinche a una persona y vea <strong>a quiénes entrevistó y cuántas veces</strong>; pinche un curso y vea, estudiante por estudiante, cuántas entrevistas tiene con el profesor jefe y con otros profesionales, con cifras y gráficos. Las entrevistas en papel que un funcionario sube quedan a nombre de quien las realizó, no de quien las cargó. En ambas ventanas, <span class="btn">Imprimir</span>, <span class="btn">Descargar PDF o Word</span> y <span class="btn">Crear presentación</span> actúan de inmediato, sin ir a otro lugar. El informe <em>Todas las entrevistas</em> sale siempre en hoja vertical e incluye, por curso, las cifras y los gráficos, la tabla del profesor jefe y la de otros profesionales (cada una con su propio informe). Los profesores jefes de cada curso se ven al final de la página y se asignan desde ahí si un curso no tiene.</li>
 <li><span class="menu">Reportes funcionario</span>: elija a la persona y el período (todo el historial, un año o un mes). Abre el <strong>informe de gestión</strong>: lo que realizó (entrevistas, anotaciones, protocolos, cartas, observaciones, enfermería, planes, respaldos), con un gráfico de distribución, los tipos que usted elija, el detalle que quiera mostrar y las firmas que seleccione. Puede <strong>verlo en pantalla</strong>, <strong>descargarlo en PDF</strong> o <strong>enviarlo por correo</strong> institucional.</li>
 <li>Cada reporte se descarga en <strong>PDF o Word</strong>, con tamaño carta u oficio y firmas opcionales; antes de descargar puede <em>verlo en pantalla</em>.</li>
 </ul>
@@ -425,7 +427,7 @@
 <tr><td>Variables</td><td>Listas de tipos de entrevista, perfiles, días de clases y otras opciones.</td></tr>
 <tr><td>Nombre, logos e IA</td><td>Nombre y subtítulo de la plataforma, logos, imágenes de portada y claves de IA.</td></tr>
 <tr><td>Normativas IA</td><td>Normativas que la IA usa como referencia.</td></tr>
-<tr><td>Traspasar datos</td><td>Actualizar con lo nuevo desde un JSON de la plataforma antigua (agrega lo que no existe, sin modificar ni eliminar), y copiar el respaldo.</td></tr>
+<tr><td>Traspasar datos</td><td>Complementa el sistema con un respaldo de la base antigua (Firebase) <strong>sin perder nada</strong>: primero se presiona <em>Revisar qué se agregaría</em> (muestra por cada tipo de dato cuántos registros son nuevos, cuántos se completan y cuántos quedan igual; todavía no se modifica nada) y luego <em>Complementar sin perder datos</em>. Lo que ya está en el sistema, y las claves, <strong>no se reemplazan ni se borran</strong>: solo se agregan los registros que faltan y los datos que estaban vacíos. Antes de copiar se descarga una copia de seguridad automática. Se puede repetir sin duplicar. El respaldo se obtiene abriendo <span class="menu">herramientas/exportar-firebase.html</span> en el computador.</td></tr>
 <tr><td>Año escolar</td><td>Cerrar el año y consultar años archivados (ver capítulo 24).</td></tr>
 <tr><td>Respaldo</td><td>Descargar un respaldo completo y restaurarlo (agrega o actualiza, no borra).</td></tr>
 <tr><td>Presentaciones</td><td>Estilo de todas las presentaciones.</td></tr>

@@ -418,16 +418,19 @@ Object.assign(app, {
       <div class="panel__head"><h2>${ico('database')}Traspasar datos</h2></div>
       <ol class="steps">
         <li>En su computador, abra con doble clic el archivo <strong>herramientas/exportar-firebase.html</strong> y presione <strong>Descargar respaldo</strong>. Se descarga un archivo <span class="num">.json</span>.</li>
-        <li>Súbalo aquí abajo. Antes de copiar nada verá cuántos registros trae.</li>
-        <li>Presione <strong>Copiar al sistema</strong>. Cada funcionario conserva su clave de siempre (se guarda cifrada).</li>
+        <li>Súbalo aquí abajo y presione <strong>Revisar qué se agregaría</strong>: verá cuántos registros son nuevos y cuántos se completan. Todavía no se modifica nada.</li>
+        <li>Presione <strong>Complementar sin perder datos</strong>. Se agrega solo lo que falta; lo que ya está, y las claves actuales, no cambian.</li>
       </ol>
       <label class="dropzone">
         <input type="file" accept=".json,application/json" onchange="app.readJsonBackup(event)">
         ${ico('file-up')}<span><strong>${m.fileName ? esc(m.fileName) : 'Elegir archivo de respaldo'}</strong><span class="cell-sub">${m.fileName ? 'Puede elegir otro si se equivocó' : 'respaldo-firebase-....json'}</span></span>
       </label>
-      ${m.data ? `<div class="table-wrap"><table class="table"><thead><tr><th>Datos</th><th class="t-num">En el archivo</th><th class="t-num">Copiados</th></tr></thead><tbody>
-        ${cols.map(c => `<tr><td>${this.COL_LABELS[c]}</td><td class="t-num num">${(m.data[c] || []).length}</td><td class="t-num num">${(m.done || {})[c] ?? '-'}</td></tr>`).join('')}</tbody></table></div>
-        <div class="form-foot"><span class="muted small">Se puede repetir sin duplicar: los registros con el mismo identificador se reemplazan.</span><button class="btn btn--primary btn--lg" onclick="app.copyToSheets()">${ico('upload-cloud')}Copiar al sistema</button></div>` : ''}
+      ${m.data ? `<div class="table-wrap"><table class="table"><thead><tr><th>Datos</th><th class="t-num">En el archivo</th><th class="t-num">Nuevos</th><th class="t-num">Se completarán</th><th class="t-num">Sin cambios</th></tr></thead><tbody>
+        ${cols.map(c => { const s = (m.sim || {})[c]; return `<tr><td>${this.COL_LABELS[c]}</td><td class="t-num num">${(m.data[c] || []).length}</td><td class="t-num num">${s ? s.nuevos : '-'}</td><td class="t-num num">${s ? s.completados : '-'}</td><td class="t-num num">${s ? s.iguales : '-'}</td></tr>`; }).join('')}</tbody></table></div>
+        <p class="note">${ico('shield-check')}Este traspaso <strong>solo complementa</strong>: lo que ya está en el sistema no se reemplaza ni se borra, y las claves actuales no cambian. Solo se agregan los registros que faltan y los datos que estaban vacíos. Antes de copiar se descarga una copia de seguridad del sistema actual.</p>
+        <div class="form-foot"><span class="muted small">${m.sim ? 'Revise las cantidades y presione Complementar.' : 'Primero revise qué se agregaría; todavía no se modifica nada.'}</span>
+          <button class="btn ${m.sim ? '' : 'btn--primary'} btn--lg" onclick="app.simularTraspaso()">${ico('search-check')}Revisar qué se agregaría</button>
+          ${m.sim ? `<button class="btn btn--primary btn--lg" onclick="app.copyToSheets()">${ico('upload-cloud')}Complementar sin perder datos</button>` : ''}</div>` : ''}
       <div class="option-block">
         <h3>${ico('download')}Respaldo del sistema nuevo</h3>
         <p class="muted small">Descarga en un archivo todos los datos que usted puede ver. Guárdelo en un lugar seguro: contiene información de estudiantes.</p>
@@ -466,28 +469,52 @@ Object.assign(app, {
     document.body.appendChild(a); a.click(); a.remove();
     toast('Respaldo descargado');
   },
-  async copyToSheets() {
+  /** Recorre el archivo por tandas; simular=true solo cuenta, no escribe nada. */
+  async traspasoPasada(simular) {
+    const m = State.migration;
+    const order = ['variables', 'users', 'courses', 'students', 'interventions', 'observations', 'nursings', 'reports', 'knowledgeDocs', 'coursePlans', 'studentPlans', 'evidences'];
+    const res = {};
+    for (const col of order) {
+      const docs = col === 'variables' ? (m.data.variables || []).slice(0, 1) : (m.data[col] || []);
+      const t = { nuevos: 0, completados: 0, iguales: 0 };
+      const size = col === 'evidences' || col === 'reports' ? 10 : 100;
+      for (let i = 0; i < docs.length; i += size) {
+        el('busy-msg').textContent = `${this.COL_LABELS[col]}: ${Math.min(i + size, docs.length)} de ${docs.length}`;
+        const out = await API.call('import', { col, docs: docs.slice(i, i + size), modo: 'complementar', simular });
+        t.nuevos += out.nuevos || 0; t.completados += out.completados || 0; t.iguales += out.iguales || 0;
+      }
+      res[col] = t;
+    }
+    return res;
+  },
+  async simularTraspaso() {
     const m = State.migration;
     if (!m?.data) return;
-    const done = ui.busy('Copiando a Google Sheets', 'Esto puede tardar unos minutos. No cierre la página.');
+    const done = ui.busy('Revisando qué falta', 'Se compara el archivo con el sistema. No se modifica nada.');
+    try { m.sim = await this.traspasoPasada(true); m.done = {}; toast('Revisión lista: todavía no se modificó nada'); }
+    catch (e) { console.error(e); notice({ type: 'error', title: 'No se pudo revisar', msg: e.message + ' (Si dice acción desconocida o no reconocida, publique de nuevo Code.gs en Apps Script.)' }); }
+    finally { done(); this.renderAdmin(); }
+  },
+  async copyToSheets() {
+    const m = State.migration;
+    if (!m?.data || !m.sim) return;
+    const total = Object.values(m.sim).reduce((a, s) => a + s.nuevos + s.completados, 0);
+    if (!total) return notice({ type: 'info', title: 'No hay nada que agregar', msg: 'El sistema ya tiene todo lo que trae el archivo.' });
+    ui.confirm({ title: 'Complementar el sistema', icon: 'database', tone: 'primary', msg: `Se agregarán ${total} registros o datos que faltan. Lo que ya existe no se reemplaza ni se borra. Antes se descargará una copia de seguridad. ¿Continuar?`, okText: 'Sí, complementar', action: () => setTimeout(() => this.copiarComplemento(), 0) });
+  },
+  async copiarComplemento() {
+    const m = State.migration;
+    try { this.downloadBackup(); } catch (e) { console.error(e); }
+    const done = ui.busy('Complementando el sistema', 'Esto puede tardar unos minutos. No cierre la página.');
     try {
-      const order = ['variables', 'users', 'courses', 'students', 'interventions', 'observations', 'nursings', 'reports', 'knowledgeDocs', 'coursePlans', 'studentPlans', 'evidences'];
-      for (const col of order) {
-        const docs = col === 'variables' ? (m.data.variables || []).slice(0, 1) : (m.data[col] || []);
-        if (!docs.length) { m.done[col] = 0; continue; }
-        const size = col === 'evidences' || col === 'reports' ? 10 : 100;
-        let n = 0;
-        for (let i = 0; i < docs.length; i += size) {
-          el('busy-msg').textContent = `${col}: ${Math.min(i + size, docs.length)} de ${docs.length}`;
-          const out = await API.call('import', { col, docs: docs.slice(i, i + size) });
-          n += out.saved || 0;
-        }
-        m.done[col] = n;
-      }
+      const res = await this.traspasoPasada(false);
+      m.done = res; m.sim = res; // tras copiar, lo que quedaba por agregar pasa a «sin cambios» al revisar de nuevo
       await DB.load();
       State.loginOptions = await API.call('bootstrap');
-      notice({ type: 'success', title: 'Traspaso de datos completado', msg: 'Los funcionarios ya pueden ingresar con su clave de siempre.' });
-    } catch (e) { console.error(e); notice({ type: 'error', title: 'El traspaso de datos se detuvo', msg: e.message }); }
+      const nu = Object.values(res).reduce((a, s) => a + s.nuevos, 0), co = Object.values(res).reduce((a, s) => a + s.completados, 0);
+      m.sim = null;
+      notice({ type: 'success', title: 'Sistema complementado', items: [`Registros nuevos agregados: ${nu}`, `Registros existentes completados: ${co}`, 'No se reemplazó ni se borró ningún dato actual.'] });
+    } catch (e) { console.error(e); notice({ type: 'error', title: 'El traspaso se detuvo', msg: e.message + ' Puede repetirlo: nada se duplica.' }); }
     finally { done(); this.renderAdmin(); }
   }
 });
