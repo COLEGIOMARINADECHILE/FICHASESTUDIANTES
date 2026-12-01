@@ -2043,3 +2043,13 @@ button.asj-chip{cursor:pointer;font:inherit}button.asj-chip:hover{filter:brightn
 .asgv{margin-bottom:8px}
 .rge-ver{margin-left:auto}
 @media (max-width:760px){.asgp{grid-template-columns:1fr}.asgp-lista{max-height:30vh}}
+/* Entrevistas: gráficos de barras */
+.ent-g{display:grid;gap:6px;margin:6px 0 10px}
+.ent-g__f{display:grid;grid-template-columns:minmax(110px,170px) 1fr minmax(90px,auto);gap:8px;align-items:center;font-size:.85rem}
+.ent-g__b{display:flex;height:12px;min-width:80px;background:#eef1f6;border-radius:6px;overflow:hidden}
+.ent-g__b i,.ent-g__lg i{display:block;height:100%}
+.ent-p{background:#16285a}.ent-w{background:#e0b341}.ent-0{background:#c9423a}
+.ent-g__lg{display:flex;gap:14px;font-size:.78rem;color:#667}
+.ent-g__lg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:middle}
+.ent-col{min-width:120px}
+@media (max-width:640px){.ent-g__f{grid-template-columns:1fr}}

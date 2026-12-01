@@ -39,31 +39,42 @@ Object.assign(app, {
   },
 
   // ---------------- A QUIÉNES ENTREVISTÓ ----------------
-  /** Por estudiante: cuántas veces lo entrevistó la persona (como responsable o como apoyo) en el período. */
+  /** Entrevistas en papel del profesor jefe (planilla cargada): por estudiante de sus cursos. Nunca se atribuyen a quien subió el archivo. */
+  entPapelDe(u) {
+    const out = new Map(); if (!u) return out;
+    State.rawStudents.forEach(s => {
+      const e = s.entrevistasPrevias; if (!e || !this.epPapelDe) return; const n = this.epPapelDe(s).pj; if (!n) return;
+      const curso = this.courseNameOf(s), es = e.docente ? this.jefeCoincide(e.docente, u.name) : this.jefeCoincide(this.profJefeOf(curso), u.name);
+      if (es) out.set(String(s.id), { s, curso, n });
+    });
+    return out;
+  },
+  /** Por estudiante: cuántas veces lo entrevistó la persona (plataforma y, si es profesor jefe, papel). */
   regAlumnosDe(id, per) {
-    const est = new Map(State.rawStudents.map(s => [String(s.id), s])), m = new Map(); let total = 0, no = 0;
+    const est = new Map(State.rawStudents.map(s => [String(s.id), s])), m = new Map(), u = State.users.find(x => sameId(x.id, id)); let total = 0, no = 0, plat = 0, papel = 0;
+    const fila = (sid, s, h) => { let o = m.get(sid); if (!o) { o = { sid, s, curso: s ? this.courseNameOf(s) : ((h && h.course) || 'Sin curso'), nombre: s ? s.name : ((h && h.studentName) || ''), n: 0, papel: 0, no: 0, ultima: '', tipos: new Set() }; m.set(sid, o); } return o; };
     State.rawInterventions.filter(h => this.esEntrevista(h) && this.gsEnPeriodo(h.date, per) && (String(h.professionalId) === String(id) || (h.entrevista?.apoyo || []).some(p => String(p.id) === String(id)))).forEach(h => {
-      const sid = String(h.studentId), s = est.get(sid); let o = m.get(sid);
-      if (!o) { o = { sid, s, curso: s ? this.courseNameOf(s) : (h.course || 'Sin curso'), nombre: s ? s.name : (h.studentName || ''), n: 0, no: 0, ultima: '', tipos: new Set() }; m.set(sid, o); }
-      o.n++; total++; if (h.agenda && h.agenda.estado === 'no_asistio') { o.no++; no++; }
+      const sid = String(h.studentId), o = fila(sid, est.get(sid), h); o.n++; plat++;
+      if (h.agenda && h.agenda.estado === 'no_asistio') { o.no++; no++; }
       if (String(h.date) > o.ultima) o.ultima = String(h.date); if (h.type) o.tipos.add(h.type);
     });
+    this.entPapelDe(u).forEach((p, sid) => { const o = fila(sid, p.s); o.papel = p.n; papel += p.n; });
+    total = plat + papel;
     const filas = [...m.values()].sort((a, b) => ALL_COURSES.indexOf(a.curso) - ALL_COURSES.indexOf(b.curso) || String(a.nombre).localeCompare(String(b.nombre), 'es'));
-    return { filas, total, no };
+    return { filas, total, no, plat, papel };
   },
   regPeriodoTxt(per) { return `${per.anio} · ${per.mes ? (per.mes === 'S1' ? '1° semestre' : per.mes === 'S2' ? '2° semestre' : GS_MESES[parseInt(per.mes) - 1]) : 'todo el año'}`; },
   regVerPersona(id) {
     if (!this.regVeTodos() && !sameId(id, State.currentUser.id)) return;
     const per = this.gsPeriodo(), u = State.users.find(x => sameId(x.id, id)), d = this.regAlumnosDe(id, per), nombre = u ? u.name : 'Funcionario';
     ui.modal({ title: `A quiénes entrevistó · ${nombre}`, icon: 'users', tone: 'conv', size: 'xl', hideOk: true, cancelText: 'Cerrar',
-      body: `<div class="stack"><p class="muted small">${esc(u ? (u.customRole || u.role) : '')} · Período: ${esc(this.regPeriodoTxt(per))}</p>
-        <div class="stats stats--4"><div class="stat" data-tone="conv"><span class="stat__num num">${d.total}</span><span class="stat__label">Entrevistas</span></div><div class="stat"><span class="stat__num num">${d.filas.length}</span><span class="stat__label">Estudiantes distintos</span></div><div class="stat" data-tone="warn"><span class="stat__num num">${d.no}</span><span class="stat__label">Apoderado no asistió</span></div><div class="stat"><span class="stat__num num">${d.filas.length ? String(Math.round(d.total / d.filas.length * 10) / 10).replace('.', ',') : '-'}</span><span class="stat__label">Entrevistas por estudiante</span></div></div>
+      body: `<div class="stack"><p class="muted small">${esc(u ? (u.customRole || u.role) : '')} · Período: ${esc(this.regPeriodoTxt(per))}${d.papel ? ' · incluye las entrevistas en papel como profesor(a) jefe' : ''}</p>
+        <div class="stats stats--4"><div class="stat" data-tone="conv"><span class="stat__num num">${d.total}</span><span class="stat__label">Entrevistas en total${d.papel ? ` (${d.plat} en la plataforma + ${d.papel} en papel)` : ''}</span></div><div class="stat"><span class="stat__num num">${d.filas.length}</span><span class="stat__label">Estudiantes distintos</span></div><div class="stat" data-tone="warn"><span class="stat__num num">${d.no}</span><span class="stat__label">Apoderado no asistió</span></div><div class="stat"><span class="stat__num num">${d.filas.length ? String(Math.round(d.total / d.filas.length * 10) / 10).replace('.', ',') : '-'}</span><span class="stat__label">Entrevistas por estudiante</span></div></div>
         <div class="row-actions"><button type="button" class="btn btn--primary" onclick="app.regInformePersona(${jsq(String(id))}, 'ver')">${ico('printer')}Imprimir o descargar (PDF o Word)</button><button type="button" class="btn" onclick="app.regInformePersona(${jsq(String(id))}, 'ppt')">${ico('presentation')}Crear presentación</button></div>
-        ${d.filas.length ? `<div class="table-wrap"><table class="table table--dense"><thead><tr><th>N°</th><th>Estudiante</th><th>Curso</th><th class="t-num">Veces entrevistado(a)</th><th>Última</th><th class="t-num">No asistió</th></tr></thead><tbody>${d.filas.map((x, i) => `<tr><td class="num small">${i + 1}</td><td>${x.s ? `<button type="button" class="link-btn" onclick="ui.close(); app.openStudent(${jsq(x.s.id)})">${esc(this.formatStudentName(this.clean(x.s.name)))}</button>` : esc(x.nombre)}</td><td class="small">${esc(x.curso)}</td><td class="t-num num"><strong>${x.n}</strong></td><td class="num small">${fmtDate(x.ultima)}</td><td class="t-num num">${x.no || '-'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No tiene entrevistas en este período.</p>'}
-        <p class="muted small">La entrevista a la que el apoderado no asistió cuenta como realizada por la persona. Para cambiar el período, use los selectores de «Registro de entrevistas».</p></div>` });
+        ${d.filas.length ? `<div class="table-wrap"><table class="table table--dense"><thead><tr><th>N°</th><th>Estudiante</th><th>Curso</th><th class="t-num">En la plataforma</th><th class="t-num">En papel</th><th class="t-num">Total</th><th>Última</th><th class="t-num">No asistió</th></tr></thead><tbody>${d.filas.map((x, i) => `<tr><td class="num small">${i + 1}</td><td>${x.s ? `<button type="button" class="link-btn" onclick="ui.close(); app.openStudent(${jsq(x.s.id)})">${esc(this.formatStudentName(this.clean(x.s.name)))}</button>` : esc(x.nombre)}</td><td class="small">${esc(x.curso)}</td><td class="t-num num">${x.n || '-'}</td><td class="t-num num">${x.papel || '-'}</td><td class="t-num num"><strong>${x.n + x.papel}</strong></td><td class="num small">${x.ultima ? fmtDate(x.ultima) : '-'}</td><td class="t-num num">${x.no || '-'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No tiene entrevistas en este período.</p>'}
+        <p class="muted small">La entrevista a la que el apoderado no asistió cuenta como realizada por la persona. Lo cargado en papel se acredita al profesor(a) jefe de la planilla, <strong>nunca a quien subió el archivo</strong>.</p></div>` });
     icons();
-  },
-  /** Deja el informe armado en «Imprimir y reportes» (o crea la presentación directamente). */
+  },  /** Deja el informe armado en «Imprimir y reportes» (o crea la presentación directamente). */
   regInformePersona(id, modo) {
     const per = this.gsPeriodo();
     State.rpt = { tipo: 'entrev_func', alcance: 'todos', curso: '', ciclo: '', solo: 'todos', func: String(id), eAnio: per.anio, eMes: per.mes || '' };
@@ -84,16 +95,16 @@ Object.assign(app, {
         const sid = String(h.studentId); let o = g.est.get(sid); if (!o) { o = { s, curso, nombre: s ? s.name : (h.studentName || ''), n: 0, no: 0, ultima: '', tipos: new Set() }; g.est.set(sid, o); }
         o.n++; if (h.agenda && h.agenda.estado === 'no_asistio') o.no++; if (String(h.date) > o.ultima) o.ultima = String(h.date); if (h.type) o.tipos.add(h.type); });
     });
-    const lista = [...grupos.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-    const tot = g => [...g.est.values()].reduce((t, o) => t + o.n, 0), totNo = lista.reduce((t, g) => t + [...g.est.values()].reduce((x, o) => x + o.no, 0), 0);
+    // Lo cargado en papel se acredita al profesor(a) jefe de la planilla (nunca a quien subió el archivo)
+    const tot = g => [...g.est.values()].reduce((t, o) => t + o.n + (o.papel || 0), 0), totNo = lista.reduce((t, g) => t + [...g.est.values()].reduce((x, o) => x + o.no, 0), 0);
     const distintos = new Set(lista.flatMap(g => [...g.est.keys()])).size, entrevistas = lista.reduce((t, g) => t + tot(g), 0);
     return { titulo: `Entrevistas por funcionario: a quiénes entrevistó (${this.regPeriodoTxt(per)})`,
       resumen: [['Funcionarios', lista.length], ['Entrevistas', entrevistas], ['Estudiantes distintos', distintos], ['Apoderado no asistió', totNo]],
       nota: 'Cuenta cada entrevista de la que la persona fue responsable o apoyo. La entrevista a la que el apoderado no asistió cuenta como realizada por el funcionario.',
       secciones: lista.map(g => { const fs = [...g.est.values()].sort((a, b) => ALL_COURSES.indexOf(a.curso) - ALL_COURSES.indexOf(b.curso) || String(a.nombre).localeCompare(String(b.nombre), 'es'));
         return { titulo: `${esc(g.nombre)}${g.u && (g.u.customRole || g.u.role) ? ' · ' + esc(g.u.customRole || g.u.role) : ''}: ${tot(g)} entrevista(s) a ${fs.length} estudiante(s)`,
-          head: ['N°', 'Estudiante', 'Curso', 'Veces entrevistado(a)', 'Última entrevista', 'No asistió', 'Tipos'],
-          rows: fs.map((o, i) => [i + 1, o.s ? nombre(o.s) : esc(o.nombre), esc(o.curso), `<strong>${o.n}</strong>`, fmtDate(o.ultima), o.no || '-', esc([...o.tipos].join(', '))]) }; }) };
+          head: ['N°', 'Estudiante', 'Curso', 'En la plataforma', 'En papel', 'Total', 'Última entrevista', 'No asistió', 'Tipos'],
+          rows: fs.map((o, i) => [i + 1, o.s ? nombre(o.s) : esc(o.nombre), esc(o.curso), o.n || '-', o.papel || '-', `<strong>${o.n + (o.papel || 0)}</strong>`, o.ultima ? fmtDate(o.ultima) : '-', o.no || '-', esc([...o.tipos].join(', '))]) }; }) };
   }
 });
 (() => {
@@ -117,7 +128,7 @@ Object.assign(app, {
     const r = rg.apply(this, arguments), body = el('rge-body');
     if (body && this.regVeTodos() && !body.querySelector('[data-rge-jefes]')) {
       const avance = [...body.querySelectorAll('section.panel')].find(s => /Avance por curso/.test(s.innerText));
-      const html = this.regJefesHtml(); if (avance) avance.insertAdjacentHTML('afterend', html); else body.insertAdjacentHTML('beforeend', html); icons();
+      const html = this.regJefesHtml(); body.insertAdjacentHTML('beforeend', html); icons(); // al final de la página
     }
     return r;
   };
