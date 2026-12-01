@@ -42,6 +42,7 @@ Object.assign(app, {
   },
   /** Reporte del curso (en pantalla, sin ir a Imprimir y reportes). */
   entCursoModal(curso) {
+    State.reabrir = () => this.entCursoModal(curso); // para volver aquí después de ver una ficha
     const per = { anio: this.gsPeriodo().anio, mes: '' }, d = this.entDatosCurso(curso, per), N = d.lista.length, maxF = Math.max(1, ...d.lista.map(f => f.total));
     ui.modal({ title: `Entrevistas del curso ${curso}`, icon: 'bar-chart-3', tone: 'conv', size: 'xl', hideOk: true, cancelText: 'Cerrar',
       body: `<div class="stack"><p class="muted small">Año ${esc(per.anio)} · Profesor(a) jefe: <strong>${esc(d.jefe || 'sin registrar')}</strong> · incluye lo realizado en papel y en la plataforma.</p>
@@ -49,11 +50,11 @@ Object.assign(app, {
           <div class="stat"><span class="stat__num num">${d.pjTot}</span><span class="stat__label">Del profesor(a) jefe</span></div>
           <div class="stat"><span class="stat__num num">${d.otrosTot}</span><span class="stat__label">De otros profesionales</span></div>
           <div class="stat" data-tone="${d.sin ? 'warn' : 'conv'}"><span class="stat__num num">${d.sin}</span><span class="stat__label">Estudiantes sin ninguna entrevista (de ${N})</span></div></div>
-        <div class="row-actions"><button type="button" class="btn btn--primary" onclick="app.entInformeCurso(${jsq(curso)}, 'ver')">${ico('printer')}Imprimir o descargar (PDF o Word)</button><button type="button" class="btn" onclick="app.entInformeCurso(${jsq(curso)}, 'ppt')">${ico('presentation')}Crear presentación</button></div>
+        <div class="row-actions"><button type="button" class="btn btn--primary" onclick="app.entSalidaCurso(${jsq(curso)}, 'imprimir')">${ico('printer')}Imprimir</button><button type="button" class="btn" onclick="app.entSalidaCurso(${jsq(curso)}, 'descargar')">${ico('file-down')}Descargar PDF o Word</button><button type="button" class="btn" onclick="app.entSalidaCurso(${jsq(curso)}, 'ppt')">${ico('presentation')}Crear presentación</button></div>
         <div class="grid-2"><section class="subpanel"><h4>¿Cuántas intervenciones se hicieron, y quién las hizo?</h4>${this.entGrafRoles(d)}</section>
           <section class="subpanel"><h4>¿Cuántas veces atendió el profesor(a) jefe a cada estudiante?</h4>${this.entGrafVeces(d, 'pj')}<h4>Entre todos los profesionales</h4>${this.entGrafVeces(d, 'total')}</section></div>
         <div class="table-wrap"><table class="table table--dense"><thead><tr><th>N°</th><th>Estudiante</th><th class="t-num">Profesor jefe (papel + plat.)</th><th class="t-num">Otros</th><th class="t-num">Total</th><th class="ent-col">Gráfico</th></tr></thead><tbody>
-          ${d.lista.map((f, i) => `<tr><td class="num small">${i + 1}</td><td><button type="button" class="link-btn" onclick="ui.close(); app.openStudent(${jsq(f.s.id)})">${esc(this.formatStudentName(this.clean(f.s.name)))}</button></td><td class="t-num num">${f.pj || '-'}${f.papel.pj ? `<span class="muted small"> (papel ${f.papel.pj})</span>` : ''}</td><td class="t-num num">${f.otros || '-'}</td><td class="t-num num"><strong>${f.total}</strong></td><td class="ent-col"><span class="ent-g__b"><i class="ent-p" style="width:${f.pj / maxF * 100}%"></i><i class="ent-w" style="width:${f.otros / maxF * 100}%"></i></span></td></tr>`).join('')}</tbody></table></div>
+          ${d.lista.map((f, i) => `<tr><td class="num small">${i + 1}</td><td><button type="button" class="link-btn" onclick="app.irAFicha(${jsq(String(f.s.id))})">${esc(this.formatStudentName(this.clean(f.s.name)))}</button></td><td class="t-num num">${f.pj || '-'}${f.papel.pj ? `<span class="muted small"> (papel ${f.papel.pj})</span>` : ''}</td><td class="t-num num">${f.otros || '-'}</td><td class="t-num num"><strong>${f.total}</strong></td><td class="ent-col"><span class="ent-g__b"><i class="ent-p" style="width:${f.pj / maxF * 100}%"></i><i class="ent-w" style="width:${f.otros / maxF * 100}%"></i></span></td></tr>`).join('')}</tbody></table></div>
         <p class="muted small">Barra azul: profesor(a) jefe · barra dorada: otros profesionales. Lo cargado en papel se acredita a quien lo hizo, nunca a quien subió la planilla.</p></div>` });
     icons();
   },
@@ -83,11 +84,13 @@ Object.assign(app, {
     const datos = this.rptCursos().map(c => this.entDatosCurso(c, per)).filter(d => d.lista.length), nombre = s => esc(this.formatStudentName(s.name));
     const barra = (a, b, max) => `<span style="display:flex;height:9px;min-width:90px;background:#eef1f6;border-radius:5px;overflow:hidden"><span style="width:${a / max * 100}%;background:#16285a"></span><span style="width:${b / max * 100}%;background:#e0b341"></span></span>`;
     const cuando = this.regPeriodoTxt(per), sec = [];
-    if (rol === 'todos' || rol === 'pj') datos.forEach(d => { const max = Math.max(1, ...d.lista.map(r => r.pj));
-      sec.push({ titulo: `PROFESOR(A) JEFE · ${d.curso} · ${esc(d.jefe || 'sin registrar')}: ${d.pjTot} entrevista(s)`, head: ['N°', 'Estudiante', 'En papel', 'En la plataforma', 'Total', 'Gráfico'], rows: d.lista.map((r, i) => [i + 1, nombre(r.s), r.papel.pj || '-', r.plat.pj || '-', `<strong>${r.pj}</strong>`, barra(r.pj, 0, max)]) }); });
-    if (rol === 'todos' || rol === 'otros') datos.forEach(d => { const max = Math.max(1, ...d.lista.map(r => r.otros)), c = (r, k) => (r.papel[k] || 0) + r.plat[k];
-      sec.push({ titulo: `OTROS PROFESIONALES · ${d.curso}: ${d.otrosTot} entrevista(s)`, head: ['N°', 'Estudiante', 'Insp. general', 'UTP', 'Convivencia', 'PIE', 'Psicóloga', 'Otros', 'Total', 'Gráfico'], rows: d.lista.map((r, i) => [i + 1, nombre(r.s), c(r, 'ig') || '-', c(r, 'utp') || '-', c(r, 'conv') || '-', c(r, 'pie') || '-', c(r, 'psi') || '-', r.plat.otros || '-', `<strong>${r.otros}</strong>`, barra(0, r.otros, max)]) }); });
-    const sum = k => datos.reduce((t, d) => t + d[k], 0);
+    datos.forEach(d => {
+      sec.push({ titulo: '', head: [], rows: [], html: this.entGraficosHtml(d) }); // la misma información que se ve en pantalla: cifras y gráficos del curso
+      if (rol === 'todos' || rol === 'pj') { const max = Math.max(1, ...d.lista.map(r => r.pj));
+        sec.push({ titulo: `PROFESOR(A) JEFE · ${d.curso} · ${esc(d.jefe || 'sin registrar')}: ${d.pjTot} entrevista(s)`, head: ['N°', 'Estudiante', 'En papel', 'En la plataforma', 'Total', 'Gráfico'], rows: d.lista.map((r, i) => [i + 1, nombre(r.s), r.papel.pj || '-', r.plat.pj || '-', `<strong>${r.pj}</strong>`, barra(r.pj, 0, max)]) }); }
+      if (rol === 'todos' || rol === 'otros') { const max = Math.max(1, ...d.lista.map(r => r.otros)), c = (r, k) => (r.papel[k] || 0) + r.plat[k];
+        sec.push({ titulo: `OTROS PROFESIONALES · ${d.curso}: ${d.otrosTot} entrevista(s)`, head: ['N°', 'Estudiante', 'Insp. general', 'UTP', 'Convivencia', 'PIE', 'Psicóloga', 'Otros', 'Total', 'Gráfico'], rows: d.lista.map((r, i) => [i + 1, nombre(r.s), c(r, 'ig') || '-', c(r, 'utp') || '-', c(r, 'conv') || '-', c(r, 'pie') || '-', c(r, 'psi') || '-', r.plat.otros || '-', `<strong>${r.otros}</strong>`, barra(0, r.otros, max)]) }); }
+    });    const sum = k => datos.reduce((t, d) => t + d[k], 0);
     return { titulo: `Todas las entrevistas: papel y plataforma (${cuando})`,
       resumen: [['Cursos', datos.length], ['Entrevistas en total', sum('total')], ['Del profesor jefe', sum('pjTot')], ['De otros profesionales', sum('otrosTot')], ['En papel', sum('papel')], ['En la plataforma', sum('plat')], ['Estudiantes sin entrevistas', sum('sin')]],
       nota: 'Incluye TODAS las entrevistas: las hechas en papel antes de usar la plataforma y las registradas en ella. Se separan las del profesor jefe y las de los demás profesionales. Lo cargado en papel se acredita a quien lo realizó, no a quien subió el archivo. Barra azul: profesor jefe; barra dorada: otros profesionales. La entrevista a la que el apoderado no asistió cuenta como realizada.',
@@ -106,5 +109,53 @@ Object.assign(app, {
       t.opts = [['rol', 'Quién entrevistó', [['todos', 'Todos, separados: profesor jefe y los demás'], ['pj', 'Solo el profesor jefe'], ['otros', 'Solo los demás profesionales']]], ['tAnio', 'Año', anios.map(a => [a, a])], ['tMes', 'Período', [['', 'Todo el año'], ['S1', '1° semestre (marzo a julio)'], ['S2', '2° semestre (agosto a diciembre)'], ...GS_MESES.map((m, i) => [String(i + 1).padStart(2, '0'), m])]]];
     }
     return r0.apply(this, arguments);
+  };
+})();
+
+Object.assign(app, {
+  /** Cifras y gráficos del curso para el informe impreso o descargado (barras con estilos en línea, para que salgan en PDF y Word). */
+  entGraficosHtml(d) {
+    const barra = (a, b, max, rojo) => `<div style="display:flex;height:10px;background:#eef1f6;border-radius:5px;overflow:hidden"><div style="width:${a / max * 100}%;background:${rojo ? '#c9423a' : '#16285a'}"></div><div style="width:${b / max * 100}%;background:#e0b341"></div></div>`;
+    const td = 'border:0;padding:2px 4px;font-size:10px;vertical-align:middle';
+    const maxR = Math.max(1, ...d.porRol.map(r => r.papel + r.plat)), N = d.lista.length || 1;
+    const roles = d.porRol.map(r => `<tr><td style="${td};width:30%">${esc(r.n)}</td><td style="${td}">${barra(r.papel, r.plat, maxR)}</td><td style="${td};width:30%"><strong>${r.papel + r.plat}</strong> <span style="color:#555">(papel ${r.papel} · plataforma ${r.plat})</span></td></tr>`).join('');
+    const veces = campo => { const c = [0, 1, 2, 3, 4].map(n => ({ n, c: d.lista.filter(f => (n === 4 ? f[campo] >= 4 : f[campo] === n)).length })), mx = Math.max(1, ...c.map(x => x.c));
+      return c.map(x => `<tr><td style="${td};width:30%">${x.n === 0 ? 'Ninguna vez' : x.n === 4 ? '4 o más veces' : x.n + (x.n === 1 ? ' vez' : ' veces')}</td><td style="${td}">${barra(x.c, 0, mx, x.n === 0)}</td><td style="${td};width:30%"><strong>${x.c}</strong> <span style="color:#555">estudiante${x.c === 1 ? '' : 's'} (${Math.round(x.c / N * 100)} %)</span></td></tr>`).join(''); };
+    const tit = t => `<p style="font-size:11px;margin:10px 0 2px"><strong>${t}</strong></p>`;
+    return `<div class="doc-avoid">${docH(`${esc(d.curso)}: cifras y gráficos`)}<p style="font-size:10px;margin:0 0 4px">Profesor(a) jefe: <strong>${esc(d.jefe || 'sin registrar')}</strong></p>
+      ${docKv([[['Intervenciones en total', `<strong>${d.total}</strong>`], ['Del profesor(a) jefe', d.pjTot], ['De otros profesionales', d.otrosTot], ['Estudiantes sin entrevista', `${d.sin} de ${d.lista.length}`]]])}
+      ${tit('¿Cuántas intervenciones se hicieron y quién las hizo?')}<table style="width:100%;border-collapse:collapse">${roles}</table><p style="font-size:9px;color:#555;margin:2px 0">Azul: en papel · dorado: en la plataforma</p>
+      ${tit('¿Cuántas veces atendió el profesor(a) jefe a cada estudiante?')}<table style="width:100%;border-collapse:collapse">${veces('pj')}</table>
+      ${tit('Entre todos los profesionales')}<table style="width:100%;border-collapse:collapse">${veces('total')}</table></div>`;
+  },
+  /** Imprimir, descargar o crear la presentación del curso, enseguida y sin salir de la pantalla. */
+  entSalidaCurso(curso, modo) {
+    State.rpt = { tipo: 'ent_total', alcance: 'curso', curso, ciclo: '', solo: 'todos', rol: 'todos', tAnio: this.gsPeriodo().anio, tMes: '' };
+    if (modo === 'imprimir') return this.rptImprimir();
+    ui.close();
+    if (modo === 'ppt') return this.rptPresentacion();
+    State.export.tempRpt = true; this.openExportModal('centro_reporte');
+  },
+  /** Abre la ficha y deja anotado cómo volver exactamente a esta ventana. */
+  irAFicha(id) {
+    if (State.__snap && State.reabrir) State.__snap.reabrir = State.reabrir;
+    ui.close(); this.openStudent(id);
+  }
+});
+(() => {
+  // «Volver» regresa a la pantalla anterior y vuelve a abrir la ventana desde la que se salió
+  const v0 = app.volver;
+  if (v0) app.volver = function () {
+    const ant = (State.navHist || [])[(State.navHist || []).length - 1], fn = ant && ant.reabrir;
+    const r = v0.apply(this, arguments);
+    if (fn) setTimeout(() => { try { fn(); } catch (e) { /* sin ventana */ } }, 500);
+    return r;
+  };
+  // Informes de entrevistas: siempre en vertical y con letra compacta
+  const c0 = app.REPORTS && app.REPORTS.centro_reporte;
+  if (c0) app.REPORTS.centro_reporte = function () {
+    const r = c0.apply(this, arguments);
+    if (['ent_total', 'entrev_func', 'entprev'].includes(State.rpt && State.rpt.tipo)) { r.wide = false; r.body = `<div class="ent-compacto">${r.body}</div>`; }
+    return r;
   };
 })();

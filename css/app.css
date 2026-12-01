@@ -2053,3 +2053,7 @@ button.asj-chip{cursor:pointer;font:inherit}button.asj-chip:hover{filter:brightn
 .ent-g__lg i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:middle}
 .ent-col{min-width:120px}
 @media (max-width:640px){.ent-g__f{grid-template-columns:1fr}}
+/* Informes de entrevistas: vertical y compactos */
+.ent-compacto .doc-table{font-size:9.5px}
+.ent-compacto .doc-table th,.ent-compacto .doc-table td{padding:2px 4px}
+.ent-compacto .doc-h{font-size:12px}

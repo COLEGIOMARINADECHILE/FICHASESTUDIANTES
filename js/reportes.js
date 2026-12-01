@@ -96,7 +96,7 @@ Object.assign(app, {
     return `<p><strong>Alcance:</strong> ${esc(this.rptAlcanceTxt())}. <strong>Fecha de emisión:</strong> ${fmtDate(today())}. <strong>Emitido por:</strong> ${esc(State.currentUser.name)}.</p>
       ${(d.resumen || []).length ? docKv([d.resumen.map(([k, v]) => [esc(k), `<strong>${v}</strong>`])]) : ''}
       ${d.nota ? `<p class="doc-muted">${esc(d.nota)}</p>` : ''}
-      ${d.secciones.length ? d.secciones.map(s => `<div class="doc-avoid">${s.titulo ? docH(s.titulo) : ''}${docTable(s.head, s.rows, 'Sin datos con este criterio.', 'doc-table--center')}</div>`).join('') : '<p class="doc-muted">No hay datos con este alcance y criterio.</p>'}`;
+      ${d.secciones.length ? d.secciones.map(s => s.html ? s.html : `<div class="doc-avoid">${s.titulo ? docH(s.titulo) : ''}${docTable(s.head, s.rows, 'Sin datos con este criterio.', 'doc-table--center')}</div>`).join('') : '<p class="doc-muted">No hay datos con este alcance y criterio.</p>'}`;
   },
 
   // ---------------- PÁGINA ----------------

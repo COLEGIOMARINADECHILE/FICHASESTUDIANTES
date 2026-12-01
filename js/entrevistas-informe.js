@@ -65,24 +65,25 @@ Object.assign(app, {
   },
   regPeriodoTxt(per) { return `${per.anio} · ${per.mes ? (per.mes === 'S1' ? '1° semestre' : per.mes === 'S2' ? '2° semestre' : GS_MESES[parseInt(per.mes) - 1]) : 'todo el año'}`; },
   regVerPersona(id) {
+    State.reabrir = () => this.regVerPersona(id); // para volver aquí después de ver una ficha
     if (!this.regVeTodos() && !sameId(id, State.currentUser.id)) return;
     const per = this.gsPeriodo(), u = State.users.find(x => sameId(x.id, id)), d = this.regAlumnosDe(id, per), nombre = u ? u.name : 'Funcionario';
     ui.modal({ title: `A quiénes entrevistó · ${nombre}`, icon: 'users', tone: 'conv', size: 'xl', hideOk: true, cancelText: 'Cerrar',
       body: `<div class="stack"><p class="muted small">${esc(u ? (u.customRole || u.role) : '')} · Período: ${esc(this.regPeriodoTxt(per))}${d.papel ? ' · incluye las entrevistas en papel como profesor(a) jefe' : ''}</p>
         <div class="stats stats--4"><div class="stat" data-tone="conv"><span class="stat__num num">${d.total}</span><span class="stat__label">Entrevistas en total${d.papel ? ` (${d.plat} en la plataforma + ${d.papel} en papel)` : ''}</span></div><div class="stat"><span class="stat__num num">${d.filas.length}</span><span class="stat__label">Estudiantes distintos</span></div><div class="stat" data-tone="warn"><span class="stat__num num">${d.no}</span><span class="stat__label">Apoderado no asistió</span></div><div class="stat"><span class="stat__num num">${d.filas.length ? String(Math.round(d.total / d.filas.length * 10) / 10).replace('.', ',') : '-'}</span><span class="stat__label">Entrevistas por estudiante</span></div></div>
-        <div class="row-actions"><button type="button" class="btn btn--primary" onclick="app.regInformePersona(${jsq(String(id))}, 'ver')">${ico('printer')}Imprimir o descargar (PDF o Word)</button><button type="button" class="btn" onclick="app.regInformePersona(${jsq(String(id))}, 'ppt')">${ico('presentation')}Crear presentación</button></div>
-        ${d.filas.length ? `<div class="table-wrap"><table class="table table--dense"><thead><tr><th>N°</th><th>Estudiante</th><th>Curso</th><th class="t-num">En la plataforma</th><th class="t-num">En papel</th><th class="t-num">Total</th><th>Última</th><th class="t-num">No asistió</th></tr></thead><tbody>${d.filas.map((x, i) => `<tr><td class="num small">${i + 1}</td><td>${x.s ? `<button type="button" class="link-btn" onclick="ui.close(); app.openStudent(${jsq(x.s.id)})">${esc(this.formatStudentName(this.clean(x.s.name)))}</button>` : esc(x.nombre)}</td><td class="small">${esc(x.curso)}</td><td class="t-num num">${x.n || '-'}</td><td class="t-num num">${x.papel || '-'}</td><td class="t-num num"><strong>${x.n + x.papel}</strong></td><td class="num small">${x.ultima ? fmtDate(x.ultima) : '-'}</td><td class="t-num num">${x.no || '-'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No tiene entrevistas en este período.</p>'}
+        <div class="row-actions"><button type="button" class="btn btn--primary" onclick="app.regInformePersona(${jsq(String(id))}, 'imprimir')">${ico('printer')}Imprimir</button><button type="button" class="btn" onclick="app.regInformePersona(${jsq(String(id))}, 'descargar')">${ico('file-down')}Descargar PDF o Word</button><button type="button" class="btn" onclick="app.regInformePersona(${jsq(String(id))}, 'ppt')">${ico('presentation')}Crear presentación</button></div>
+        ${d.filas.length ? `<div class="table-wrap"><table class="table table--dense"><thead><tr><th>N°</th><th>Estudiante</th><th>Curso</th><th class="t-num">En la plataforma</th><th class="t-num">En papel</th><th class="t-num">Total</th><th>Última</th><th class="t-num">No asistió</th></tr></thead><tbody>${d.filas.map((x, i) => `<tr><td class="num small">${i + 1}</td><td>${x.s ? `<button type="button" class="link-btn" onclick="app.irAFicha(${jsq(String(x.s.id))})">${esc(this.formatStudentName(this.clean(x.s.name)))}</button>` : esc(x.nombre)}</td><td class="small">${esc(x.curso)}</td><td class="t-num num">${x.n || '-'}</td><td class="t-num num">${x.papel || '-'}</td><td class="t-num num"><strong>${x.n + x.papel}</strong></td><td class="num small">${x.ultima ? fmtDate(x.ultima) : '-'}</td><td class="t-num num">${x.no || '-'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted">No tiene entrevistas en este período.</p>'}
         <p class="muted small">La entrevista a la que el apoderado no asistió cuenta como realizada por la persona. Lo cargado en papel se acredita al profesor(a) jefe de la planilla, <strong>nunca a quien subió el archivo</strong>.</p></div>` });
     icons();
-  },  /** Deja el informe armado en «Imprimir y reportes» (o crea la presentación directamente). */
+  },  /** Imprime, descarga o crea la presentación del informe de la persona, enseguida y sin salir de la pantalla. */
   regInformePersona(id, modo) {
     const per = this.gsPeriodo();
     State.rpt = { tipo: 'entrev_func', alcance: 'todos', curso: '', ciclo: '', solo: 'todos', func: String(id), eAnio: per.anio, eMes: per.mes || '' };
+    if (modo === 'imprimir') return this.rptImprimir();
     ui.close();
     if (modo === 'ppt') return this.rptPresentacion();
-    this.navigate('reportes');
+    State.export.tempRpt = true; this.openExportModal('centro_reporte');
   },
-
   // ---------------- INFORME «ENTREVISTAS POR FUNCIONARIO» (Imprimir y reportes) ----------------
   rptEntrevFunc() {
     const f = State.rpt, per = { anio: f.eAnio || today().slice(0, 4), mes: f.eMes || '' }, cs = new Set(this.rptCursos()), todos = this.regVeTodos(), yo = String(State.currentUser.id);

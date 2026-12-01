@@ -35,11 +35,12 @@ Object.assign(app, {
     return `<div class="cal__dia"><strong>${fmtDate(k)}</strong>
       ${n ? `<p class="cal__nol" data-tipo="${n.tipo === 'libre' ? 'libre' : 'feriado'}">${ico(n.tipo === 'libre' ? 'coffee' : 'flag')}${esc(n.nombre || (n.tipo === 'libre' ? 'Día libre' : 'Feriado'))}${n.tipo === 'libre' ? '' : ' · no hay clases'}</p>` : ''}
       ${lista.length ? `<ul class="cal__lista">${lista.map(h => { const s = State.rawStudents.find(x => sameId(x.id, h.studentId));
-        return `<li><span class="cal__hora">${esc(h.agenda.hora || '')}</span><div><button type="button" class="link-btn" onclick="app.openStudent(${jsq(h.studentId)})">${esc(s ? this.formatStudentName(this.clean(s.name)) : (h.studentName || 'Estudiante'))}</button><span class="cell-sub">Apoderado(a): ${esc(h.agenda.apoderado || 'sin registrar')}</span></div><button type="button" class="btn btn--sm" onclick="app.agendaAbrir(${jsq(h.id)})">Abrir</button></li>`; }).join('')}</ul>` : '<p class="cal__ayuda">No tiene entrevistas agendadas este día.</p>'}
+        return `<li><span class="cal__hora">${esc(h.agenda.hora || '')}</span><div><button type="button" class="link-btn" onclick="app.irAFicha(${jsq(String(h.studentId))})">${esc(s ? this.formatStudentName(this.clean(s.name)) : (h.studentName || 'Estudiante'))}</button><span class="cell-sub">Apoderado(a): ${esc(h.agenda.apoderado || 'sin registrar')}</span></div><button type="button" class="btn btn--sm" onclick="app.agendaAbrir(${jsq(h.id)})">Abrir</button></li>`; }).join('')}</ul>` : '<p class="cal__ayuda">No tiene entrevistas agendadas este día.</p>'}
       <button type="button" class="btn btn--sm btn--primary" onclick="app.calAgendar(${jsq(k)})">${ico('calendar-plus')}Agendar entrevista este día</button></div>`;
   },
   /** Abre el calendario de entrevistas (desde el menú lateral). */
   calAbrir() {
+    State.reabrir = () => this.calAbrir(); // para volver aquí después de ver una ficha
     ui.modal({ title: 'Calendario de entrevistas', icon: 'calendar-days', tone: 'conv', size: 'md', hideOk: true, cancelText: 'Cerrar', body: this.calHtml() });
     icons();
   },
