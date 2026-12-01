@@ -947,7 +947,7 @@ window.app = {
           <p class="prewrap">${esc(r.background)}</p>
           ${prot}${agreements}
           ${r.entrevista?.proxima?.fecha ? `<p class="agreement__meta">${ico('calendar-plus')}Próxima entrevista: <strong>${fmtDate(r.entrevista.proxima.fecha)}${r.entrevista.proxima.hora ? ` a las ${esc(r.entrevista.proxima.hora)}` : ''}</strong>${r.entrevista.proxima.con ? ` con ${esc(r.entrevista.proxima.con)}` : ''}</p>` : ''}
-          <footer class="record__foot">${ico('user')}Registrado por ${esc(r.professional)}</footer>
+          <footer class="record__foot">${ico('user')}Registrado por ${esc(r.professional)}${this.efFirmaBtn ? this.efFirmaBtn(r) : ''}</footer>
         </article>`;
     }).join('');
 
