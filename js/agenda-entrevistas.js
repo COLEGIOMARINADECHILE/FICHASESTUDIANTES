@@ -71,6 +71,7 @@ Object.assign(app, {
         <label class="check"><input type="checkbox" id="na-reag" onchange="el('na-reag-box').hidden=!this.checked"><span><strong>Se reagendó la entrevista</strong></span></label>
         <div id="na-reag-box" class="grid-2" hidden>${fieldHtml('Nueva fecha', `<input id="na-fecha" type="date" class="input" min="${today()}">`)}${fieldHtml('Nueva hora', '<input id="na-hora" type="time" class="input" value="08:00">')}</div>
         <label class="check"><input type="checkbox" id="na-mail" ${ap.email ? 'checked' : 'disabled'}><span>Enviar correo al apoderado${ap.email ? ` (${esc(ap.email)})` : ' · no hay correo registrado en la ficha'}</span></label>
+        ${(() => { const fu = this.agendaFuncionario(h); return `<label class="check"><input type="checkbox" id="na-copia" ${fu && fu.email ? 'checked' : 'disabled'}><span>Enviar copia de respaldo al funcionario de la entrevista${fu ? ` (${esc(fu.name)}${fu.email ? ' · ' + esc(fu.email) : ' · no tiene correo registrado'})` : ''}</span></label>`; })()}
         <details class="subpanel"><summary><strong>Ver cómo se verá el correo y corregirlo</strong></summary><p class="muted small">Se arma con lo que escribió arriba. Puede cambiar el texto antes de enviarlo.</p><div class="row-actions"><button type="button" class="btn btn--sm" onclick="app.agendaCorreoVista()">${ico('refresh-cw')}Armar y ver el correo</button></div><textarea id="na-mail-txt" class="input" rows="9" oninput="app.agendaCorreoPrev()" placeholder="Pinche «Armar y ver el correo»"></textarea><div id="na-mail-prev"></div></details>
         <p class="note">${ico('info')}<span>Esta entrevista queda contada como realizada por usted, aunque el apoderado no haya asistido.</span></p></div>`,
       onOk: async () => {
@@ -87,7 +88,15 @@ Object.assign(app, {
           try { await this.agendaEnviarCorreo(s, { fecha: a.fecha, hora: a.hora, motivo, reag, nf, nh }, ap, textoMail); correo = true; }
           catch (e) { notice({ type: 'warn', title: 'Registro guardado, correo no enviado', msg: e.message }); }
         }
-        if (correo) toast('Registrado y correo enviado al apoderado');
+        // Copia de respaldo para el funcionario que tenía la entrevista
+        let copia = false;
+        if (el('na-copia') && el('na-copia').checked) {
+          const envio = correo ? `Se envió un correo informativo al apoderado(a) (${ap.email}).` : !ap.email ? 'No se envió correo al apoderado(a): no hay correo registrado en la ficha.' : 'No se envió correo al apoderado(a).';
+          try { await this.agendaCopiaFuncionario(h, s, ap, { fecha: a.fecha, hora: a.hora, motivo, reag, nf, nh, envio }); copia = true; }
+          catch (e) { notice({ type: 'warn', title: 'Registro guardado, copia al funcionario no enviada', msg: e.message }); }
+        }
+        if (correo) toast(copia ? 'Registrado; correo enviado al apoderado y copia de respaldo al funcionario' : 'Registrado y correo enviado al apoderado');
+        else if (copia) toast('No asistencia registrada y copia de respaldo enviada al funcionario');
         else if (!el('na-mail').checked || !ap.email) toast('No asistencia registrada');
         this.render();
       } });
@@ -112,6 +121,17 @@ Object.assign(app, {
     const asunto = ev.reag ? 'Entrevista no realizada y reagendada' : 'Entrevista no realizada: registro del colegio';
     const logoUrl = new URL('img/logo-colegio.png', location.href).href;
     return API.call('enviarEntrevistaCorreo', { to: ap.email, nombre: ap.nombre, asunto, texto, logoUrl, pageUrl: '', studentId: s.id });
+  },
+  /** Funcionario que tenía la entrevista (si no se sabe, quien la registra). */
+  agendaFuncionario(h) { return (State.users || []).find(u => h.professionalId && sameId(u.id, h.professionalId)) || (State.users || []).find(u => sameId(u.id, State.currentUser.id)) || State.currentUser; },
+  /** Copia de respaldo del «no asistió» para el funcionario de la entrevista (con la insignia y sin respuesta). */
+  async agendaCopiaFuncionario(h, s, ap, ev) {
+    const fu = this.agendaFuncionario(h); if (!fu || !fu.email) throw new Error('El funcionario no tiene correo registrado.');
+    if (API.demo) throw new Error('En modo demostración el correo no se envía.');
+    const d = { FUNCIONARIO: fu.name, ESTUDIANTE: this.formatStudentName(this.clean(s.name)), CURSO: s.curso || this.courseNameOf(s), FECHA_LARGA: this.correoFechaLarga(ev.fecha), HORA: ev.hora || '-', APODERADO: ap.nombre || 'sin registrar', MOTIVO_TXT: ev.motivo || 'No se informó',
+      REAGENDA_TXT: ev.reag ? `Reagendada para el ${fmtDate(ev.nf)} a las ${ev.nh}` : 'No se reagendó todavía', ENVIO_APODERADO: ev.envio, REGISTRADO_POR: State.currentUser.name };
+    const texto = this.correoRellenar(this.correoTexto('docenteNoAsistio'), d), logoUrl = new URL('img/logo-colegio.png', location.href).href;
+    return API.call('enviarEntrevistaCorreo', { to: fu.email, nombre: fu.name, asunto: `Respaldo: el apoderado no asistió a la entrevista (${d.ESTUDIANTE})`, texto, logoUrl, pageUrl: '', studentId: s.id });
   },
   /** Recuadro «Entrevistas agendadas» del resumen lateral, con el uso del tiempo del funcionario. */
   agendaPanelHtml(s) {

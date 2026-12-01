@@ -36,6 +36,28 @@ La entrevista ha sido reagendada. Le solicitamos confirmar su asistencia comunic
     d: 'Se inserta en {REAGENDA} cuando todavía no hay nueva fecha.',
     texto: 'Le solicitamos comunicarse directamente con el colegio para reagendar la entrevista a la brevedad (este correo es solo informativo).'
   },
+  docenteNoAsistio: {
+    t: 'Al funcionario: respaldo cuando el apoderado no asistió', para: 'docente',
+    d: 'Copia de respaldo para el funcionario que tenía la entrevista, cada vez que se registra que el apoderado no asistió (además del correo al apoderado).',
+    texto: `**Respaldo: el apoderado no asistió a la entrevista**
+
+Estimado(a) {FUNCIONARIO}:
+
+Se registró que el apoderado(a) de {ESTUDIANTE} ({CURSO}) no asistió a la entrevista que usted tenía agendada:
+
+[[cita|{FECHA_LARGA}|{HORA}]]
+
+**Apoderado(a):** {APODERADO}
+**Motivo informado:** {MOTIVO_TXT}
+**Reagendación:** {REAGENDA_TXT}
+**Correo al apoderado:** {ENVIO_APODERADO}
+**Registrado por:** {REGISTRADO_POR}
+
+Este correo es un respaldo para usted. La entrevista queda registrada en la ficha del estudiante.
+
+Atentamente,
+Trayectoria Escolar · Colegio Marina de Chile`
+  },
   docenteVispera: {
     t: 'Al docente: aviso del día anterior (17:00)', para: 'docente',
     d: 'Para quien tiene una entrevista a las 8:00 de la mañana siguiente, para que pueda organizarse.',
@@ -69,7 +91,7 @@ Atentamente,
 Trayectoria Escolar · Colegio Marina de Chile`
   }
 };
-const CORREO_MUESTRA = { APODERADO: 'María Soto', ESTUDIANTE: 'Juan Pérez González', CURSO: '6° Básico A', FECHA: '15/12/2026', FECHA_LARGA: 'martes 15 de diciembre de 2026', NUEVA_FECHA_LARGA: 'martes 22 de diciembre de 2026', HORA: '08:00', MOTIVO: ', según el motivo informado: problemas de salud', REAGENDA: '', FUNCIONARIO: 'Nombre del funcionario', NUEVA_FECHA: '22/12/2026', NUEVA_HORA: '09:30' };
+const CORREO_MUESTRA = { APODERADO: 'María Soto', ESTUDIANTE: 'Juan Pérez González', CURSO: '6° Básico A', FECHA: '15/12/2026', FECHA_LARGA: 'martes 15 de diciembre de 2026', NUEVA_FECHA_LARGA: 'martes 22 de diciembre de 2026', HORA: '08:00', MOTIVO: ', según el motivo informado: problemas de salud', REAGENDA: '', FUNCIONARIO: 'Nombre del funcionario', NUEVA_FECHA: '22/12/2026', NUEVA_HORA: '09:30', MOTIVO_TXT: 'Problemas de salud', REAGENDA_TXT: 'Reagendada para el 22/12/2026 a las 09:30', ENVIO_APODERADO: 'Se envió un correo informativo al apoderado(a).', REGISTRADO_POR: 'Nombre de quien registró' };
 
 Object.assign(app, {
   /** «2026-12-22» → «martes 22 de diciembre de 2026». */
