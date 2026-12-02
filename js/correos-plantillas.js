@@ -38,7 +38,7 @@ La entrevista ha sido reagendada. Le solicitamos confirmar su asistencia comunic
   },
   acuerdoFuncionarioNuevo: {
     t: 'Al funcionario: tiene un acuerdo por cumplir', para: 'docente',
-    d: 'Se envía al guardar una entrevista a cada funcionario que quedó como responsable de un acuerdo.',
+    d: 'Se envía una sola vez, al guardar la entrevista, a cada funcionario que quedó como responsable de un acuerdo. Después, el recordatorio es la ventana emergente al ingresar, hasta que lo marque como realizado.',
     texto: `**Tiene un acuerdo por cumplir**
 
 Estimado(a) {FUNCIONARIO}:
@@ -47,30 +47,14 @@ En la entrevista con el apoderado(a) de {ESTUDIANTE} ({CURSO}), realizada el {FE
 
 {LISTA_ACUERDOS}
 
-Cuando lo cumpla, márquelo como «Realizado» en Trayectoria Escolar (en «Mis acciones» o en la ficha del estudiante). Le recordaremos los acuerdos que estén por vencer.
-
-Atentamente,
-Trayectoria Escolar · Colegio Marina de Chile`
-  },
-  acuerdoFuncionarioRecordatorio: {
-    t: 'Al funcionario: recordatorio de acuerdos pendientes', para: 'docente',
-    d: 'Un solo correo con todos sus acuerdos próximos a vencer o vencidos. Lo envía el recordatorio automático de las 8:00 (cada acuerdo, como máximo una vez cada 3 días).',
-    texto: `**Recordatorio: acuerdos por cumplir**
-
-Buenos días, {FUNCIONARIO}:
-
-Tiene {CANTIDAD} por cumplir, próximos a vencer o ya vencidos:
-
-{LISTA_ACUERDOS}
-
-Al ingresar a la plataforma verá un aviso con un acceso directo a cada uno. Cuando lo cumpla, márquelo como «Realizado» y no volverá a recibir recordatorios de ese acuerdo.
+Cuando lo cumpla, márquelo como «Realizado» en Trayectoria Escolar (en «Mis acciones» o en la ficha del estudiante). Mientras no lo marque como realizado, la plataforma se lo recordará con un aviso cada vez que ingrese.
 
 Atentamente,
 Trayectoria Escolar · Colegio Marina de Chile`
   },
   acuerdoApoderadoNuevo: {
     t: 'Al apoderado: acuerdos de la entrevista', para: 'apoderado',
-    d: 'Se envía al guardar una entrevista en la que el apoderado(a) quedó como responsable de uno o más acuerdos.',
+    d: 'Se envía una sola vez, al guardar una entrevista en la que el apoderado(a) quedó como responsable de uno o más acuerdos.',
     texto: `**Acuerdos de la entrevista**
 
 Estimado(a) {APODERADO}:
@@ -83,22 +67,6 @@ Su compromiso es fundamental para acompañar el proceso de {ESTUDIANTE}. Este co
 
 Atentamente,
 **{FUNCIONARIO}**
-Colegio Marina de Chile`
-  },
-  acuerdoApoderadoRecordatorio: {
-    t: 'Al apoderado: recordatorio de sus acuerdos', para: 'apoderado',
-    d: 'Recordatorio automático (8:00) cuando un acuerdo del apoderado(a) está por vencer o vencido; como máximo una vez cada 3 días.',
-    texto: `**Recordatorio de sus acuerdos con el colegio**
-
-Estimado(a) {APODERADO}:
-
-Le recordamos los acuerdos pendientes de {ESTUDIANTE} ({CURSO}) en los que usted tiene compromiso:
-
-{LISTA_ACUERDOS}
-
-Agradecemos su colaboración. Si ya los cumplió o necesita conversar algo, comuníquese directamente con el colegio (este correo es solo informativo).
-
-Atentamente,
 Colegio Marina de Chile`
   },
   docenteNoAsistio: {

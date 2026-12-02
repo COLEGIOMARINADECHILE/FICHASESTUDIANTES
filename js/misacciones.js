@@ -39,7 +39,7 @@ Object.assign(app, {
       }
       // Acuerdos de cualquier entrevista donde el funcionario quedó como responsable
       (h.agreements || []).forEach((a, i) => {
-        if (!(String(a.responsableId) === yo || soy(a.responsable)) || !this.acuerdoPendiente(a)) return;
+        if (!(this.acuEsMio ? this.acuEsMio(a) : (String(a.responsableId) === yo || soy(a.responsable))) || !this.acuerdoPendiente(a)) return;
         push({ id: h.id, tipo: 'acuerdo', fecha: a.plazo || h.date, titulo: 'Acuerdo pendiente', detalle: corto(a.text), quien: `${h.type} del ${fmtDate(h.date)}${a.plazo ? ` · plazo ${this.fmtPlazo(a)}` : ''}`, vencido: a.plazo && (a.plazoTipo === 'mes' ? a.plazo < today().slice(0, 7) : a.plazo < today()) }, s);
       });
     });

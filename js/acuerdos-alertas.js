@@ -1,31 +1,35 @@
 // =====================================================================
 // ACUERDOS: AVISO EMERGENTE AL INGRESAR + CORREOS A RESPONSABLES Y APODERADOS
 // - Al ingresar, una ventana emergente muestra los acuerdos que la persona debe cumplir
-//   (vencidos primero), con «Ir», «Ya lo hice» y «No avisar más». Si son muchos, se ven
+//   (vencidos primero), con «Ir» y «Ya lo hice». Si son muchos, se ven
 //   ordenados por urgencia y la lista se desplaza dentro de la ventana, sin amontonarse.
-// - Cuando un acuerdo se cumple (o se marca «No avisar más») no vuelve a aparecer.
-// - Al guardar una entrevista se avisa por correo a cada responsable (funcionarios y apoderado(a));
-//   los recordatorios posteriores los envía el servidor (Apps Script) cada mañana.
+// - El aviso aparece cada vez que ingresa, hasta que el acuerdo se marca como realizado; ahí no vuelve a aparecer.
+// - El correo se envía una sola vez, cuando se establece el acuerdo (funcionarios y apoderado(a)); después el
+//   recordatorio es solo esta ventana emergente.
 // =====================================================================
 const ACU_MAX_VISIBLES = 6;
 const acuNorm = s => String(s || '').trim().toLowerCase();
 
 Object.assign(app, {
   // ---------------- QUÉ ACUERDOS LE CORRESPONDEN A LA PERSONA ----------------
-  acuVistosKey() { return 'cm_acu_vistos_' + (State.currentUser ? State.currentUser.id : ''); },
-  acuVistos() { try { return new Set(JSON.parse(localStorage.getItem(this.acuVistosKey()) || '[]')); } catch (e) { return new Set(); } },
-  acuGuardarVisto(key) { try { const s = this.acuVistos(); s.add(key); localStorage.setItem(this.acuVistosKey(), JSON.stringify([...s].slice(-500))); } catch (e) { /* sin almacenamiento: solo se verá otra vez al ingresar */ } },
-  acuClave(h, i) { return `${h.id}:${i}`; },
+  /** ¿El acuerdo es de la persona que ingresó? Por identificador, por nombre exacto o por nombre parecido (dos palabras del nombre). */
+  acuEsMio(a) {
+    const me = State.currentUser; if (!me || !a || a.familia) return false;
+    if (a.responsableId) return sameId(a.responsableId, me.id);
+    const r = String(a.responsable || '').split(/\s[—–-]\s/)[0];
+    if (!r.trim()) return false;
+    return acuNorm(r) === acuNorm(me.name) || (this.jefeCoincide ? this.jefeCoincide(r, me.name) : false);
+  },  acuClave(h, i) { return `${h.id}:${i}`; },
   /** Acuerdos abiertos de los que la persona es responsable (no familia), con su urgencia. */
-  acuPendientes({ conVistos = false } = {}) {
+  acuPendientes() {
     const me = State.currentUser; if (!me) return [];
-    const yo = String(me.id), nombre = acuNorm(me.name), vistos = conVistos ? new Set() : this.acuVistos(), hoy = today(), out = [];
+    const hoy = today(), out = [];
     const dias = (x, y) => Math.round((new Date(x + 'T12:00') - new Date(y + 'T12:00')) / 86400000);
     (State.rawInterventions || []).forEach(h => {
       (h.agreements || []).forEach((a, i) => {
         if (!a || !a.text || a.familia || !this.agreementOpen(a)) return;
-        if (!(String(a.responsableId) === yo || acuNorm(a.responsable) === nombre)) return;
-        const key = this.acuClave(h, i); if (vistos.has(key)) return;
+        if (!this.acuEsMio(a)) return;
+        const key = this.acuClave(h, i);
         const lim = this.agreementDeadline(a), d = lim ? dias(lim, hoy) : null; // días que faltan (negativo = vencido)
         const s = State.rawStudents.find(x => sameId(x.id, h.studentId));
         out.push({ h, a, i, key, lim, d, nivel: d == null ? 3 : d < 0 ? 0 : d <= 7 ? 1 : 2, estudiante: s ? this.formatStudentName(this.clean(s.name)) : (h.studentName || ''), curso: s ? (s.curso || this.courseNameOf(s)) : '' });
@@ -48,7 +52,6 @@ Object.assign(app, {
       <div class="acu-item__btns">
         <button type="button" class="btn btn--sm btn--primary" onclick="app.acuIr(${jsq(it.key)})">${ico('arrow-right')}Ir</button>
         <button type="button" class="btn btn--sm" onclick="app.acuCumplido(${jsq(it.key)})">${ico('check')}Ya lo hice</button>
-        <button type="button" class="btn btn--sm btn--ghost" onclick="app.acuNoAvisar(${jsq(it.key)})" title="No volver a mostrarme este aviso">${ico('bell-off')}No avisar más</button>
       </div></article>`;
   },
   acuCuerpo(lista) {
@@ -58,22 +61,22 @@ Object.assign(app, {
       <div class="acu__resumen">${venc ? `<span class="acu-chip acu-chip--late">${venc} vencido${venc === 1 ? '' : 's'}</span>` : ''}${sem ? `<span class="acu-chip acu-chip--pronto">${sem} esta semana</span>` : ''}${otros ? `<span class="acu-chip acu-chip--ok">${otros} más adelante o sin plazo</span>` : ''}</div>
       <div class="acu__lista">${vis.map(x => this.acuTarjeta(x)).join('')}
         ${resto.length ? `<details class="acu__mas"><summary>Ver ${resto.length} más</summary><div class="acu__lista">${resto.map(x => this.acuTarjeta(x)).join('')}</div></details>` : ''}</div>
-      <p class="acu__pie">${ico('info')}<span>«Ya lo hice» marca el acuerdo como realizado. «No avisar más» lo oculta de este aviso (sigue en «Mis acciones»). «Cerrar» solo cierra por ahora.</span></p></div>`;
+      <p class="acu__pie">${ico('info')}<span>Este aviso aparece cada vez que ingresa hasta que marque el acuerdo como realizado. «Ir» lo lleva al lugar; «Cerrar por ahora» solo cierra la ventana.</span></p></div>`;
   },
   acuMostrar(forzar = false) {
-    const lista = this.acuPendientes({ conVistos: forzar });
+    const lista = this.acuPendientes();
     if (!lista.length) { if (forzar) toast('No tiene acuerdos pendientes. ¡Todo al día!'); return; }
     ui.modal({ title: `Tiene ${lista.length} acuerdo${lista.length === 1 ? '' : 's'} por cumplir`, icon: 'list-checks', tone: 'warn', size: 'md', hideOk: true, cancelText: 'Cerrar por ahora', body: '<div id="acu-wrap"></div>' });
     this.acuRender(forzar);
   },
   acuRender(forzar = false) {
     const wrap = el('acu-wrap'); if (!wrap) return;
-    const lista = this.acuPendientes({ conVistos: forzar });
+    const lista = this.acuPendientes();
     if (!lista.length) { wrap.innerHTML = `<div class="acu__listo">${ico('party-popper')}<strong>¡Todo al día!</strong><span>No le quedan acuerdos pendientes por avisar.</span><button type="button" class="btn btn--primary" onclick="ui.close()">Cerrar</button></div>`; icons(); return; }
     wrap.innerHTML = this.acuCuerpo(lista); State.acuForzado = forzar; icons();
     const t = document.querySelector('#modal .modal__title, #modal h2'); if (t) t.textContent = `Tiene ${lista.length} acuerdo${lista.length === 1 ? '' : 's'} por cumplir`;
   },
-  acuItem(key) { return this.acuPendientes({ conVistos: true }).find(x => x.key === key); },
+  acuItem(key) { return this.acuPendientes().find(x => x.key === key); },
   /** «Ir»: lleva a la entrevista del estudiante donde está el acuerdo y lo resalta. */
   acuIr(key) {
     const it = this.acuItem(key); if (!it) return;
@@ -86,11 +89,10 @@ Object.assign(app, {
     try {
       await this.markAgreement(it.h.id, it.i, 'Logrado');
       const ok = this.agreementState((this.findIntervention(it.h.id).agreements || [])[it.i]) === 'si';
-      if (ok) { this.acuGuardarVisto(key); toast('Acuerdo marcado como realizado'); this.acuQuitar(key); }
+      if (ok) { toast('Acuerdo marcado como realizado'); this.acuQuitar(key); }
       else { if (card) card.classList.remove('is-saving'); toast('No se pudo marcar el acuerdo. Intente de nuevo.', 'error'); }
     } catch (e) { if (card) card.classList.remove('is-saving'); toast('No se pudo marcar: ' + e.message, 'error'); }
   },
-  acuNoAvisar(key) { this.acuGuardarVisto(key); this.acuQuitar(key); },
   acuQuitar(key) {
     const card = document.querySelector(`[data-acu="${CSS.escape(key)}"]`);
     if (card) { card.classList.add('is-out'); setTimeout(() => this.acuRender(State.acuForzado), 220); } else this.acuRender(State.acuForzado);
@@ -107,24 +109,60 @@ Object.assign(app, {
     return API.call('enviarEntrevistaCorreo', { to, nombre, asunto, texto, logoUrl, pageUrl: '', studentId });
   },
   /** Al guardar una entrevista: un correo por responsable con sus acuerdos nuevos (funcionarios y apoderado(a)). */
-  async acuAvisarNuevos(iv) {
-    if (API.demo || !iv || !(iv.agreements || []).length) return;
-    const me = State.currentUser, s = State.rawStudents.find(x => sameId(x.id, iv.studentId)); if (!s) return;
-    const h = State.rawInterventions.find(x => sameId(x.id, iv.id)) || iv, grupos = {};
-    (h.agreements || []).forEach((a, i) => {
-      if (!a || !a.text || a.avisado || !this.agreementOpen(a)) return;
-      if (a.familia) { const c = (s.contacto || {}), correo = a.correo || c.email; if (correo) { const k = 'A:' + correo; (grupos[k] = grupos[k] || { tipo: 'apo', correo, nombre: c.apoderado || 'apoderado(a)', idx: [] }).idx.push(i); } return; }
-      const u = (State.users || []).find(x => (a.responsableId && sameId(x.id, a.responsableId)) || (!a.responsableId && acuNorm(x.name) === acuNorm(a.responsable)));
-      if (!u || !u.email || sameId(u.id, me.id)) return; // a uno mismo no se le envía el aviso de lo que acaba de escribir
-      const k = 'F:' + u.id; (grupos[k] = grupos[k] || { tipo: 'fun', correo: u.email, nombre: u.name, idx: [] }).idx.push(i);
+  /** Responsables con correo (funcionarios y apoderado) de una lista de acuerdos; también los que no tienen correo. */
+  acuGrupos(acuerdos, s, { saltarAvisados = true } = {}) {
+    const me = State.currentUser, grupos = {}, sinCorreo = [];
+    (acuerdos || []).forEach((a, i) => {
+      if (!a || !String(a.text || '').trim() || (saltarAvisados && a.avisado) || !this.agreementOpen(a)) return;
+      if (a.familia) {
+        const c = (s && s.contacto) || {}, correo = a.correo || c.email;
+        if (!correo) { if (!sinCorreo.includes('apoderado(a)')) sinCorreo.push('apoderado(a)'); return; }
+        const k = 'A:' + correo; (grupos[k] = grupos[k] || { k, tipo: 'apo', correo, nombre: c.apoderado || 'apoderado(a)', idx: [] }).idx.push(i); return;
+      }
+      const r = String(a.responsable || '').split(/\s[—–-]\s/)[0];
+      const u = (State.users || []).find(x => a.responsableId ? sameId(x.id, a.responsableId) : (r.trim() && (acuNorm(r) === acuNorm(x.name) || (this.jefeCoincide && this.jefeCoincide(r, x.name)))));
+      if (!u || sameId(u.id, me.id)) return; // a uno mismo no se le envía el aviso de lo que acaba de escribir
+      if (!u.email) { if (!sinCorreo.includes(u.name)) sinCorreo.push(u.name); return; }
+      const k = 'F:' + u.id; (grupos[k] = grupos[k] || { k, tipo: 'fun', correo: u.email, nombre: u.name, idx: [] }).idx.push(i);
     });
-    const claves = Object.keys(grupos); if (!claves.length) return;
+    return { lista: Object.values(grupos), sinCorreo };
+  },
+  /** Asunto y texto del correo de un grupo (con la plantilla de Administración → Correos). */
+  acuCorreoDe(g, acuerdos, s, fecha) {
+    const lista = g.idx.map((i, n) => this.acuLinea(n + 1, { studentName: s.name }, acuerdos[i], false)).join('\n');
+    const d = { FUNCIONARIO: g.tipo === 'fun' ? g.nombre : State.currentUser.name, APODERADO: g.nombre, ESTUDIANTE: this.formatStudentName(this.clean(s.name)), CURSO: s.curso || this.courseNameOf(s), FECHA: fmtDate(fecha), LISTA_ACUERDOS: lista };
+    return { texto: this.correoRellenar(this.correoTexto(g.tipo === 'apo' ? 'acuerdoApoderadoNuevo' : 'acuerdoFuncionarioNuevo'), d), asunto: g.tipo === 'apo' ? `Acuerdos de la entrevista de ${d.ESTUDIANTE}` : `Tiene un acuerdo por cumplir (${d.ESTUDIANTE})` };
+  },
+  /** En el formulario de la entrevista: muestra cómo se verá cada correo de acuerdos y permite corregirlo antes de guardar. */
+  acuCorreosFormHtml(f) {
+    const s = State.rawStudents.find(x => sameId(x.id, f.studentId)); if (!s) return '';
+    const g = this.acuGrupos(f.acuerdos, s, { saltarAvisados: false });
+    if (!g.lista.length && !g.sinCorreo.length) return '';
+    f.correoTextos = f.correoTextos || {};
+    const cuerpo = g.lista.map(x => {
+      const c = this.acuCorreoDe(x, f.acuerdos, s, f.date), txt = f.correoTextos[x.k] != null ? f.correoTextos[x.k] : c.texto;
+      return `<div class="acu-mail"><p class="small"><strong>Para:</strong> ${esc(x.nombre)} · ${esc(x.correo)}<br><strong>Asunto:</strong> ${esc(c.asunto)}</p>
+        <div id="acu-prev-${esc(x.k)}">${this.correoPreviewHtml(txt)}</div>
+        <details class="subpanel"><summary class="small">Corregir el texto de este correo</summary><textarea class="input" rows="9" oninput="app.acuTextoCorreo(${jsq(x.k)}, this.value)">${esc(txt)}</textarea></details></div>`;
+    }).join('');
+    return `<details class="subpanel acu-mails" ${f.verCorreos ? 'open' : ''} ontoggle="State.ivForm.verCorreos=this.open"><summary><strong>${ico('mail')}Ver cómo se verán los correos de los acuerdos</strong> <span class="muted small">(${g.lista.length} correo${g.lista.length === 1 ? '' : 's'})</span></summary>
+      ${cuerpo || '<p class="muted small">Ningún responsable tiene correo registrado: no se enviará ningún correo.</p>'}
+      ${g.sinCorreo.length ? `<p class="note" data-tone="warn">${ico('alert-triangle')}<span>Sin correo registrado (no se les podrá avisar): <strong>${esc(g.sinCorreo.join(', '))}</strong>.</span></p>` : ''}
+      <p class="muted small">El correo se envía <strong>una sola vez</strong>, al guardar la entrevista. Después, el recordatorio es la ventana emergente al ingresar, hasta que el acuerdo se marque como realizado. El texto base se cambia en Administración → Correos.</p></details>`;
+  },
+  acuTextoCorreo(k, v) { const f = State.ivForm; f.correoTextos = f.correoTextos || {}; f.correoTextos[k] = v; const p = document.getElementById('acu-prev-' + k); if (p) p.innerHTML = this.correoPreviewHtml(v); },
+  /** Cantidad de acuerdos pendientes de la persona (para la insignia del menú). */
+  acuCuenta() { try { return this.acuPendientes().length; } catch (e) { return 0; } },
+  /** Al guardar una entrevista: un correo por responsable con sus acuerdos (funcionarios y apoderado(a)), una sola vez. */
+  async acuAvisarNuevos(iv, textos = {}) {
+    if (API.demo || !iv || !(iv.agreements || []).length) return;
+    const s = State.rawStudents.find(x => sameId(x.id, iv.studentId)); if (!s) return;
+    const h = State.rawInterventions.find(x => sameId(x.id, iv.id)) || iv, { lista } = this.acuGrupos(h.agreements, s);
+    if (!lista.length) return;
     const enviados = [], fallos = [], marcados = new Set();
-    for (const k of claves) {
-      const g = grupos[k], lista = g.idx.map((i, n) => this.acuLinea(n + 1, h, h.agreements[i], false)).join('\n');
-      const d = { FUNCIONARIO: g.tipo === 'fun' ? g.nombre : me.name, APODERADO: g.nombre, ESTUDIANTE: this.formatStudentName(this.clean(s.name)), CURSO: s.curso || this.courseNameOf(s), FECHA: fmtDate(h.date), LISTA_ACUERDOS: lista };
-      const texto = this.correoRellenar(this.correoTexto(g.tipo === 'apo' ? 'acuerdoApoderadoNuevo' : 'acuerdoFuncionarioNuevo'), d);
-      try { await this.acuEnviar(g.correo, g.nombre, g.tipo === 'apo' ? `Acuerdos de la entrevista de ${d.ESTUDIANTE}` : `Tiene un acuerdo por cumplir (${d.ESTUDIANTE})`, texto, s.id); enviados.push(g.nombre); g.idx.forEach(i => marcados.add(i)); }
+    for (const g of lista) {
+      const c = this.acuCorreoDe(g, h.agreements, s, h.date), texto = textos && textos[g.k] ? textos[g.k] : c.texto;
+      try { await this.acuEnviar(g.correo, g.nombre, c.asunto, texto, s.id); enviados.push(g.nombre); g.idx.forEach(i => marcados.add(i)); }
       catch (e) { fallos.push(`${g.nombre}: ${e.message}`); }
     }
     if (marcados.size) { try { await DB.patch('interventions', h.id, { agreements: h.agreements.map((a, i) => marcados.has(i) ? { ...a, avisado: today() } : a) }); } catch (e) { console.warn(e); } }
@@ -140,8 +178,15 @@ Object.assign(app, {
     const r = n0.apply(this, arguments);
     if (!State.acuAvisado && State.currentUser) {
       State.acuAvisado = true;
-      const intentar = (n) => { const m = el('modal'); if (!State.currentUser) return; if (m && !m.hidden) { if (n < 6) setTimeout(() => intentar(n + 1), 4000); return; } app.acuMostrar(); };
+      const intentar = (n) => { const m = el('modal'); if (!State.currentUser) return; if (m && !m.hidden) { if (n < 30) setTimeout(() => intentar(n + 1), 4000); return; } app.acuMostrar(); };
       setTimeout(() => intentar(0), 3500);
+    }
+    // Acceso permanente en el menú, con la cantidad de acuerdos por cumplir
+    const nav = el('nav-menu');
+    if (nav) {
+      nav.querySelectorAll('[data-acu-nav]').forEach(x => x.remove());
+      const b = [...nav.querySelectorAll('button.nav__item')].find(x => /navigate\('mine'\)/.test(x.getAttribute('onclick') || '')), n = app.acuCuenta();
+      if (b) { b.insertAdjacentHTML('afterend', `<button type="button" class="nav__item" data-acu-nav onclick="app.acuMostrar(true)">${ico('list-checks')}<span>Acuerdos por cumplir</span>${n ? `<span class="agr-badge" aria-label="${n} pendientes">${n}</span>` : ''}</button>`); icons(); }
     }
     return r;
   };

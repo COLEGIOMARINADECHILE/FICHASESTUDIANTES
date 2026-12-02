@@ -354,6 +354,7 @@ Object.assign(app, {
           </div>`).join('')}</div>
           <button type="button" class="btn btn--sm" onclick="app.ivAdd('acuerdos')">${ico('plus')}Agregar acuerdo</button>
           <label class="check"><input type="checkbox" ${f.avisarAcuerdos === false ? '' : 'checked'} onchange="app.ivSet('avisarAcuerdos', this.checked)"><span>Avisar por correo a los responsables de los acuerdos (funcionarios y apoderado(a)) al guardar</span></label>
+          ${this.acuCorreosFormHtml ? this.acuCorreosFormHtml(f) : ''}
         </fieldset>
 
         <fieldset class="iv-block"><legend>${ico('calendar-plus')}Próxima entrevista (opcional)</legend>
@@ -389,7 +390,7 @@ Object.assign(app, {
     Object.assign(s, { contacto: out.contacto || s.contacto, contactos: out.contactos || s.contactos, redes: out.redes || s.redes });
     State.lastInterview = out.intervention;
     if (!this.isQuickOnly() && out.intervention) DB.upsertLocal('interventions', out.intervention);
-    if (out.intervention && f.avisarAcuerdos !== false && this.acuAvisarNuevos) setTimeout(() => this.acuAvisarNuevos(out.intervention), 600);
+    if (out.intervention && f.avisarAcuerdos !== false && this.acuAvisarNuevos) setTimeout(() => this.acuAvisarNuevos(out.intervention, f.correoTextos), 600);
     if (f.quick && this.logQuick) this.logQuick(s, f.tipo);
     ui.guard = null;
     toast(f.id ? 'Entrevista actualizada' : 'Entrevista guardada en la ficha del estudiante');
