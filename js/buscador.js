@@ -21,6 +21,7 @@
     ['Ver todas las entrevistas por curso o por funcionario', 'Registro de entrevistas', 'entrevistas registro profesor jefe cursos cuantas entrevistas informe papel plataforma', 'Registro de entrevistas', nav('entrevistas_reg')],
     ['Subir entrevistas firmadas en papel (PDF escaneado)', 'Cargas masivas › Entrevistas firmadas', 'subir cargar entrevista firmada papel escaneada pdf ficha respaldo firma', 'Cargas masivas', () => { app.navigate('cargas'); setTimeout(() => app.efAbrir(), 200); }],
     ['Ver mis acuerdos pendientes (aviso)', 'Aviso de acuerdos', 'acuerdos pendientes cumplir recordatorio aviso mis acuerdos tareas por hacer', '', () => app.acuMostrar(true)],
+    ['Ver fichas sin curso (asignar curso este año o el siguiente)', 'Directorio escolar › Fichas sin curso', 'fichas sin curso matricula prematricula asignar curso año siguiente rut cambiado migracion', 'Directorio escolar', () => app.navigate('fichas_sin_curso')],
     ['Hacer una carta de compromiso', 'Cartas de compromiso', 'carta compromiso apoderado asistencia academico conducta reforzamiento word firmar', 'Cartas de compromiso', nav('cartas_fmt')],
     ['Ver mis acciones registradas', 'Mis acciones', 'mis acciones registros que he hecho editar mis registros', 'Mis acciones', nav('mine')],
     ['Ver una ficha de estudiante o un curso', 'Directorio escolar', 'ficha estudiante curso listado alumno directorio buscar alumno', 'Directorio escolar', nav('courses')],
@@ -72,12 +73,17 @@
 
   function estudiantes(q) {
     if (q.length < 3 || !(typeof hasAccess === 'function' && hasAccess('ver_fichas'))) return [];
-    const toks = q.split(/\s+/).filter(Boolean);
-    return (State.rawStudents || []).filter(s => s.status !== 'retired' && !s.eliminado).map(s => ({ s, n: norm(String(s.name || '') + ' ' + String(s.rut || s.id || '') + ' ' + (s.curso || '')) }))
-      .filter(x => toks.every(t => x.n.includes(t))).slice(0, 5).map(({ s }) => ({
-        t: app.formatStudentName ? app.formatStudentName(app.clean ? app.clean(s.name) : s.name) : s.name, r: 'Ficha del estudiante · ' + (s.curso || ''), est: true, m: 'Directorio escolar',
-        go: () => app.irAFicha ? app.irAFicha(s.id) : app.navigate('student_detail')
-      }));
+    const toks = q.split(/\s+/).filter(Boolean), soloDig = x => String(x || '').replace(/[^0-9kK]/g, '').toLowerCase();
+    const curso = s => (app.courseNameOf ? app.courseNameOf(s) : s.curso) || '';
+    // Se busca por nombre, RUN (también anteriores), curso, apoderado, correo, teléfono y dirección
+    return (State.rawStudents || []).filter(s => s.status !== 'retired' && !s.eliminado).map(s => { const c = s.contacto || {};
+      return { s, n: norm([s.name, s.rut, s.id, (s.rutesAnteriores || []).join(' '), curso(s), c.apoderado, c.email, c.telefono, c.telefono2, s.direccion, s.comuna].join(' ')) + ' ' + soloDig([s.rut, s.id, ...(s.rutesAnteriores || [])].join(' ')) }; })
+      .filter(x => toks.every(t => x.n.includes(norm(t)) || (soloDig(t).length >= 4 && x.n.includes(soloDig(t))))).slice(0, 6).map(({ s }) => { const c = s.contacto || {};
+        return {
+          t: app.formatStudentName ? app.formatStudentName(app.clean ? app.clean(s.name) : s.name) : s.name,
+          r: [curso(s) || 'Sin curso', s.rut, c.apoderado ? 'Apoderado(a): ' + c.apoderado : '', c.telefono, c.email].filter(Boolean).join(' · '), est: true, m: 'Directorio escolar',
+          go: () => app.irAFicha ? app.irAFicha(s.id) : app.navigate('student_detail')
+        }; });
   }
 
   function buscar(texto) {
@@ -117,7 +123,8 @@
     const body = document.querySelector('.side__body'); if (!body) return;
     if (document.getElementById('bus')) return;
     body.insertAdjacentHTML('afterbegin', `<div id="bus" class="bus" role="search">
-      <label class="bus__box">${ico('search')}<input id="bus-in" type="search" class="bus__in" autocomplete="off" placeholder="¿Qué desea hacer? Buscar…" aria-label="Buscar qué hacer o un estudiante" aria-controls="bus-res"><kbd class="bus__kbd" aria-hidden="true">Ctrl K</kbd></label>
+      <label class="bus__box">${ico('search')}<input id="bus-in" type="search" class="bus__in" autocomplete="off" placeholder="¿Qué desea hacer?" title="Escriba lo que quiere hacer o el nombre, RUN, apoderado, correo o teléfono de un estudiante. Atajo: Ctrl + K" aria-label="Buscar qué hacer o un estudiante (nombre, RUN, apoderado, correo o teléfono)" aria-controls="bus-res"></label>
+      <p class="bus__ayuda">Busque una acción o un estudiante (nombre, RUN, apoderado, correo, teléfono)</p>
       <div id="bus-res" class="bus__res" role="listbox" hidden></div></div>`);
     icons();
     const inp = document.getElementById('bus-in'), box = document.getElementById('bus-res');

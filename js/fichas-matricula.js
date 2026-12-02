@@ -37,14 +37,38 @@ Object.assign(app, {
     asigna('telefono2', v.sup_celular || v[`${otro}_celular`] || '');
     if (v.apo_direccion || v.apo_comuna) { asigna('direccion', up(v.apo_direccion)); asigna('comuna', v.apo_comuna ? this.fmComuna(v.apo_comuna) : ''); }
     if (JSON.stringify(c) !== JSON.stringify(c0)) cambios.contacto = { ...c, actualizado: today(), actualizadoPor: 'Fichas de matrícula' };
-    const mat0 = s.matricula || {}, mat = { ...mat0, fuente: 'fichas', rut: fila.rut, estado: fila.estado || mat0.estado || '' };
+    const mat0 = s.matricula || {}, mat = { ...mat0, fuente: 'fichas', rut: fila.rut, estado: fila.estado || mat0.estado || '', cursoFicha: fila.curso || mat0.cursoFicha || '', cursoAnteriorFicha: fila.cursoAnterior || mat0.cursoAnteriorFicha || '' };
+    if (fila.todo && Object.keys(fila.todo).length) mat.campos = { ...(mat0.campos || {}), ...fila.todo };
     ['est_direccion:direccion', 'est_comuna:comuna', 'est_vive_con:viveCon', 'mad_nombre:madreNombre', 'mad_rut:madreRut', 'mad_celular:madreCelular', 'mad_email:madreEmail', 'pad_nombre:padreNombre', 'pad_rut:padreRut', 'pad_celular:padreCelular', 'pad_email:padreEmail', 'sup_nombre:suplenteNombre', 'sup_celular:suplenteCelular', 'sup_email:suplenteEmail']
       .forEach(p => { const [k, d] = p.split(':'); if (v[k]) mat[d] = d === 'comuna' ? this.fmComuna(v[k]) : v[k]; });
     const { sincronizado: _a, ...m0 } = mat0, { sincronizado: _b, ...m1 } = mat;
     if (JSON.stringify(m0) !== JSON.stringify(m1)) cambios.matricula = { ...mat, sincronizado: today() };
     return cambios;
   },
-  fmEstudiantes() { const mapa = new Map(); (State.rawStudents || []).forEach(s => { [fmKey(s.rut), fmKey(s.id)].forEach(k => { if (k && !mapa.has(k)) mapa.set(k, s); }); }); return mapa; },
+  /** Estudiantes por RUN: el actual, el id y los RUN anteriores (cuando cambian por temas de migración). */
+  fmEstudiantes() { const mapa = new Map(); (State.rawStudents || []).forEach(s => { [fmKey(s.rut), fmKey(s.id), ...(s.rutesAnteriores || []).map(fmKey)].forEach(k => { if (k && !mapa.has(k)) mapa.set(k, s); }); }); return mapa; },
+  fmRutes(s) { return [s.rut, s.id, ...(s.rutesAnteriores || [])].filter(Boolean); },
+  /** Palabras del nombre (sin tildes ni conectores) para comparar a una persona aunque cambie el RUN. */
+  fmTokens(txt) { return new Set(fmSinTilde(txt).split(/[^A-ZÑ]+/).filter(w => w.length > 1 && !['DE', 'DEL', 'LA', 'LAS', 'LOS', 'Y'].includes(w))); },
+  fmNombreFicha(v) { return [v.est_apellido_pat, v.est_apellido_mat, v.est_nombres].filter(Boolean).join(' '); },
+  /** Estudiantes de la plataforma que podrían ser la misma persona de una ficha cuyo RUN no coincide. */
+  fmCandidatos(fila, ocupados = new Set()) {
+    const v = fila.v || {}, A = this.fmTokens(this.fmNombreFicha(v)); if (A.size < 2) return [];
+    const fn = this.fmFecha(v.est_fecha_nacim), out = [];
+    (State.rawStudents || []).forEach(s => {
+      if (ocupados.has(String(s.id))) return;
+      const B = this.fmTokens(s.name || [s.apellidoPaterno, s.apellidoMaterno, s.nombres].join(' ')); if (B.size < 2) return;
+      const comunes = [...A].filter(w => B.has(w)).length, score = comunes / Math.max(A.size, B.size), mismaFecha = !!(fn && s.fechaNacimiento && this.fmFecha(s.fechaNacimiento) === fn);
+      if (score >= 0.6 || (mismaFecha && comunes >= 2)) out.push({ s, score, mismaFecha, fuerte: (mismaFecha && score >= 0.75) || score === 1 });
+    });
+    return out.sort((x, y) => (y.fuerte - x.fuerte) || (y.score - x.score)).slice(0, 4);
+  },
+  /** Cambia el RUN de un estudiante al de su ficha, guardando el anterior. El identificador interno no cambia. */
+  fmCambiosRut(fila, s) {
+    const nuevo = String(fila.rut || '').trim(); if (!nuevo || fmKey(nuevo) === fmKey(s.rut)) return {};
+    const ant = [...new Set([...(s.rutesAnteriores || []), ...(s.rut ? [s.rut] : [])])].filter(x => fmKey(x) !== fmKey(nuevo));
+    return { rut: nuevo, rutesAnteriores: ant, rutActualizado: today() };
+  },
 
   /** Trae todas las fichas y actualiza los estudiantes de la plataforma. */
   async fmSincronizar({ silencioso = false } = {}) {
@@ -53,16 +77,24 @@ Object.assign(app, {
     State.fmCorriendo = true;
     const done = silencioso ? () => {} : ui.busy('Actualizando desde las fichas de matrícula', 'Leyendo la planilla de fichas...');
     try {
-      const r = await API.call('fichasTraer'), mapa = this.fmEstudiantes(), ops = []; let sinEstudiante = 0, iguales = 0;
-      (r.filas || []).forEach(f => {
-        const s = mapa.get(f.key); if (!s) { sinEstudiante++; return; }
-        const cambios = this.fmCambios(f, s);
+      const r = await API.call('fichasTraer'), mapa = this.fmEstudiantes(), ops = [], ocupados = new Set(); let sinEstudiante = 0, iguales = 0, rutCorregidos = 0, posibles = 0;
+      const filas = r.filas || []; State.fmFilas = filas;
+      filas.forEach(f => { const s = mapa.get(f.key); if (s) ocupados.add(String(s.id)); });
+      filas.forEach(f => {
+        let s = mapa.get(f.key), extra = {};
+        if (!s) {
+          // El RUN no coincide (por ejemplo, cambió por migración): se busca a la misma persona por nombre y fecha de nacimiento
+          const c = this.fmCandidatos(f, ocupados), fuertes = c.filter(x => x.fuerte);
+          if (fuertes.length === 1 && c.length === 1) { s = fuertes[0].s; ocupados.add(String(s.id)); extra = this.fmCambiosRut(f, s); if (Object.keys(extra).length) rutCorregidos++; }
+          else { if (c.length) posibles++; sinEstudiante++; return; }
+        }
+        const cambios = { ...this.fmCambios(f, s), ...extra };
         if (Object.keys(cambios).length) ops.push({ col: 'students', id: String(s.id), data: cambios, merge: true }); else iguales++;
       });
       if (ops.length) await DB.batch(ops);
-      const res = { fecha: new Date().toISOString(), fichas: (r.filas || []).length, actualizados: ops.length, iguales, sinEstudiante, sinColumnas: r.sinColumnas || [] };
+      const res = { fecha: new Date().toISOString(), fichas: filas.length, actualizados: ops.length, iguales, sinEstudiante, rutCorregidos, posibles, sinColumnas: r.sinColumnas || [] };
       State.fm = res; Store.set('cm_fichas_sync', res.fecha);
-      if (!silencioso) { notice({ type: 'success', title: 'Fichas de matrícula sincronizadas', items: [`Fichas leídas: ${res.fichas}`, `Estudiantes actualizados: ${res.actualizados}`, `Sin cambios: ${iguales}`, sinEstudiante ? `Fichas sin estudiante en la plataforma: ${sinEstudiante}` : ''].filter(Boolean) }); }
+      if (!silencioso) { notice({ type: 'success', title: 'Fichas de matrícula sincronizadas', items: [`Fichas leídas: ${res.fichas}`, `Estudiantes actualizados: ${res.actualizados}`, `Sin cambios: ${iguales}`, rutCorregidos ? `RUN corregidos (misma persona con otro RUN): ${rutCorregidos}` : '', sinEstudiante ? `Fichas sin estudiante o sin curso: ${sinEstudiante}${posibles ? ` (${posibles} con posible cambio de RUN)` : ''}. Revíselas en «Fichas sin curso», bajo Directorio escolar.` : ''].filter(Boolean) }); }
       return res;
     } catch (e) { console.error(e); if (!silencioso) notice({ type: 'error', title: 'No se pudo actualizar desde las fichas', msg: e.message }); return null; }
     finally { done(); State.fmCorriendo = false; if (!silencioso && State.currentView === 'admin' && State.adminTab === 'fichas') this.renderAdmin(); }
@@ -72,8 +104,8 @@ Object.assign(app, {
     if (API.demo) return null;
     const s = (State.rawStudents || []).find(x => sameId(x.id, studentId)); if (!s) return null;
     try {
-      const r = await API.call('fichasTraer', { rut: s.rut || s.id }), f = (r.filas || [])[0]; if (!f) return s;
-      const cambios = this.fmCambios(f, s);
+      const r = await API.call('fichasTraer', { ruts: this.fmRutes(s) }), f = (r.filas || [])[0]; if (!f) return s;
+      const cambios = { ...this.fmCambios(f, s), ...this.fmCambiosRut(f, s) };
       if (Object.keys(cambios).length) await DB.patch('students', String(s.id), cambios);
     } catch (e) { console.warn('Fichas:', e.message); }
     return (State.rawStudents || []).find(x => sameId(x.id, studentId)) || s;
@@ -85,7 +117,7 @@ Object.assign(app, {
     const lim = {}; Object.entries(campos).forEach(([k, v]) => { if (v !== undefined && v !== null) lim[k] = v; });
     if (!Object.keys(lim).length) return;
     try {
-      const r = await API.call('fichasGuardar', { rut: s.rut || s.id, campos: lim });
+      const r = await API.call('fichasGuardar', { rut: s.rut || s.id, ruts: this.fmRutes(s), campos: lim });
       if (r.encontrado === false) toast('Guardado aquí. Este estudiante no tiene ficha en la planilla de matrícula.', 'warn');
       else if (r.guardados) toast('También se actualizó en la ficha de matrícula');
     } catch (e) { toast('Se guardó aquí, pero no se pudo actualizar la ficha de matrícula: ' + e.message, 'error'); }
