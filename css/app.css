@@ -2075,3 +2075,27 @@ button.asj-chip{cursor:pointer;font:inherit}button.asj-chip:hover{filter:brightn
 .nav__item--guia{animation:busGuia 1.1s ease-in-out 4;outline:2px solid #e2b24a;outline-offset:-2px;border-radius:8px}
 @keyframes busGuia{0%,100%{box-shadow:0 0 0 0 rgba(226,178,74,.0)}50%{box-shadow:0 0 0 6px rgba(226,178,74,.45)}}
 @media (prefers-reduced-motion:reduce){.nav__item--guia{animation:none}}
+
+/* ===== Aviso emergente de acuerdos ===== */
+.acu{display:flex;flex-direction:column;gap:12px}
+.acu__resumen{display:flex;flex-wrap:wrap;gap:6px}
+.acu__lista{display:flex;flex-direction:column;gap:10px;max-height:min(52vh,430px);overflow:auto;padding:2px 4px 2px 2px}
+.acu__lista .acu__lista{max-height:none;overflow:visible;margin-top:10px;padding:0}
+.acu-item{border:1px solid #e3e7ef;border-left:6px solid #9aa6bd;border-radius:12px;padding:12px 14px;background:#fff;transition:opacity .2s,transform .2s,max-height .2s}
+.acu-item--n0{border-left-color:#c0392b;background:#fff8f7}
+.acu-item--n1{border-left-color:#e2b24a;background:#fffcf3}
+.acu-item--n2{border-left-color:#2f7d6b}
+.acu-item.is-out{opacity:0;transform:translateX(24px)}
+.acu-item.is-saving{opacity:.55;pointer-events:none}
+.acu-item__top{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;justify-content:space-between}
+.acu-item__who{font-size:.78rem;color:#5b6478;display:inline-flex;gap:4px;align-items:center}
+.acu-item__txt{margin:8px 0 10px;font-size:.95rem;line-height:1.45;color:#172a4f;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.acu-item__btns{display:flex;flex-wrap:wrap;gap:6px}
+.acu-chip{display:inline-block;font-size:.72rem;font-weight:700;padding:3px 9px;border-radius:999px;background:#eceff4;color:#3d4a66}
+.acu-chip--late{background:#fde8e6;color:#9c2a1f}.acu-chip--hoy{background:#ffe9b8;color:#7a5200}.acu-chip--pronto{background:#fff3cf;color:#7a5200}.acu-chip--ok{background:#e1f3ee;color:#1f6b59}.acu-chip--sin{background:#eceff4;color:#5b6478}
+.acu__mas summary{cursor:pointer;font-weight:600;color:#172a4f;padding:6px 2px}
+.acu__pie{display:flex;gap:8px;align-items:flex-start;font-size:.78rem;color:#5b6478;margin:0}
+.acu__listo{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:18px 8px;color:#172a4f}
+.acu-resalta{animation:acuRes 1.2s ease-in-out 3;outline:3px solid #e2b24a;outline-offset:2px;border-radius:10px}
+@keyframes acuRes{50%{box-shadow:0 0 0 8px rgba(226,178,74,.4)}}
+@media (prefers-reduced-motion:reduce){.acu-resalta{animation:none}.acu-item{transition:none}}

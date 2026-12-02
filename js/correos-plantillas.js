@@ -36,6 +36,71 @@ La entrevista ha sido reagendada. Le solicitamos confirmar su asistencia comunic
     d: 'Se inserta en {REAGENDA} cuando todavía no hay nueva fecha.',
     texto: 'Le solicitamos comunicarse directamente con el colegio para reagendar la entrevista a la brevedad (este correo es solo informativo).'
   },
+  acuerdoFuncionarioNuevo: {
+    t: 'Al funcionario: tiene un acuerdo por cumplir', para: 'docente',
+    d: 'Se envía al guardar una entrevista a cada funcionario que quedó como responsable de un acuerdo.',
+    texto: `**Tiene un acuerdo por cumplir**
+
+Estimado(a) {FUNCIONARIO}:
+
+En la entrevista con el apoderado(a) de {ESTUDIANTE} ({CURSO}), realizada el {FECHA}, usted quedó como responsable de:
+
+{LISTA_ACUERDOS}
+
+Cuando lo cumpla, márquelo como «Realizado» en Trayectoria Escolar (en «Mis acciones» o en la ficha del estudiante). Le recordaremos los acuerdos que estén por vencer.
+
+Atentamente,
+Trayectoria Escolar · Colegio Marina de Chile`
+  },
+  acuerdoFuncionarioRecordatorio: {
+    t: 'Al funcionario: recordatorio de acuerdos pendientes', para: 'docente',
+    d: 'Un solo correo con todos sus acuerdos próximos a vencer o vencidos. Lo envía el recordatorio automático de las 8:00 (cada acuerdo, como máximo una vez cada 3 días).',
+    texto: `**Recordatorio: acuerdos por cumplir**
+
+Buenos días, {FUNCIONARIO}:
+
+Tiene {CANTIDAD} por cumplir, próximos a vencer o ya vencidos:
+
+{LISTA_ACUERDOS}
+
+Al ingresar a la plataforma verá un aviso con un acceso directo a cada uno. Cuando lo cumpla, márquelo como «Realizado» y no volverá a recibir recordatorios de ese acuerdo.
+
+Atentamente,
+Trayectoria Escolar · Colegio Marina de Chile`
+  },
+  acuerdoApoderadoNuevo: {
+    t: 'Al apoderado: acuerdos de la entrevista', para: 'apoderado',
+    d: 'Se envía al guardar una entrevista en la que el apoderado(a) quedó como responsable de uno o más acuerdos.',
+    texto: `**Acuerdos de la entrevista**
+
+Estimado(a) {APODERADO}:
+
+Gracias por participar en la entrevista del {FECHA} sobre {ESTUDIANTE} ({CURSO}). Estos son los acuerdos que usted asumió, para que los tenga presentes:
+
+{LISTA_ACUERDOS}
+
+Su compromiso es fundamental para acompañar el proceso de {ESTUDIANTE}. Este correo es solo informativo: si tiene dudas, comuníquese directamente con el colegio.
+
+Atentamente,
+**{FUNCIONARIO}**
+Colegio Marina de Chile`
+  },
+  acuerdoApoderadoRecordatorio: {
+    t: 'Al apoderado: recordatorio de sus acuerdos', para: 'apoderado',
+    d: 'Recordatorio automático (8:00) cuando un acuerdo del apoderado(a) está por vencer o vencido; como máximo una vez cada 3 días.',
+    texto: `**Recordatorio de sus acuerdos con el colegio**
+
+Estimado(a) {APODERADO}:
+
+Le recordamos los acuerdos pendientes de {ESTUDIANTE} ({CURSO}) en los que usted tiene compromiso:
+
+{LISTA_ACUERDOS}
+
+Agradecemos su colaboración. Si ya los cumplió o necesita conversar algo, comuníquese directamente con el colegio (este correo es solo informativo).
+
+Atentamente,
+Colegio Marina de Chile`
+  },
   docenteNoAsistio: {
     t: 'Al funcionario: respaldo cuando el apoderado no asistió', para: 'docente',
     d: 'Copia de respaldo para el funcionario que tenía la entrevista, cada vez que se registra que el apoderado no asistió (además del correo al apoderado).',
@@ -91,7 +156,7 @@ Atentamente,
 Trayectoria Escolar · Colegio Marina de Chile`
   }
 };
-const CORREO_MUESTRA = { APODERADO: 'María Soto', ESTUDIANTE: 'Juan Pérez González', CURSO: '6° Básico A', FECHA: '15/12/2026', FECHA_LARGA: 'martes 15 de diciembre de 2026', NUEVA_FECHA_LARGA: 'martes 22 de diciembre de 2026', HORA: '08:00', MOTIVO: ', según el motivo informado: problemas de salud', REAGENDA: '', FUNCIONARIO: 'Nombre del funcionario', NUEVA_FECHA: '22/12/2026', NUEVA_HORA: '09:30', MOTIVO_TXT: 'Problemas de salud', REAGENDA_TXT: 'Reagendada para el 22/12/2026 a las 09:30', ENVIO_APODERADO: 'Se envió un correo informativo al apoderado(a).', REGISTRADO_POR: 'Nombre de quien registró' };
+const CORREO_MUESTRA = { APODERADO: 'María Soto', ESTUDIANTE: 'Juan Pérez González', CURSO: '6° Básico A', FECHA: '15/12/2026', FECHA_LARGA: 'martes 15 de diciembre de 2026', NUEVA_FECHA_LARGA: 'martes 22 de diciembre de 2026', HORA: '08:00', MOTIVO: ', según el motivo informado: problemas de salud', REAGENDA: '', FUNCIONARIO: 'Nombre del funcionario', NUEVA_FECHA: '22/12/2026', NUEVA_HORA: '09:30', CANTIDAD: '3 acuerdos', LISTA_ACUERDOS: '1. Enviar las guías de estudio por Classroom · plazo: martes 15 de diciembre de 2026\n2. Reunirse con la psicóloga del ciclo · plazo: vence hoy\n3. Entregar el certificado médico · vencido hace 2 días (plazo: viernes 11 de diciembre de 2026)', MOTIVO_TXT: 'Problemas de salud', REAGENDA_TXT: 'Reagendada para el 22/12/2026 a las 09:30', ENVIO_APODERADO: 'Se envió un correo informativo al apoderado(a).', REGISTRADO_POR: 'Nombre de quien registró' };
 
 Object.assign(app, {
   /** «2026-12-22» → «martes 22 de diciembre de 2026». */
@@ -116,7 +181,7 @@ Object.assign(app, {
     const bloques = String(texto || '').replace(/\r/g, '').split(/\n\s*\n/).map(b => {
       const lineas = b.split('\n').filter(l => l.trim() !== ''); if (!lineas.length) return '';
       const titulo = lineas[0].match(/^\*\*(.+)\*\*$/), resto = titulo ? lineas.slice(1) : lineas;
-      return `<div style="margin:0 0 14px">${titulo ? `<h3 style="margin:0 0 8px;font-size:16px;color:${NAVY}">${esc(titulo[1])}</h3>` : ''}${resto.map(l => { const c = l.match(/^\s*\[\[cita\|(.*?)\|(.*?)\]\]\s*$/); return c
+      return `<div style="margin:0 0 14px">${titulo ? `<h3 style="margin:0 0 8px;font-size:16px;color:${NAVY}">${esc(titulo[1])}</h3>` : ''}${resto.map(l => { const nn = l.match(/^\s*(\d+)\.\s+(.*)$/); if (nn) return `<div style="display:flex;gap:10px;align-items:flex-start;margin:0 0 8px"><span style="flex:none;width:22px;height:22px;line-height:22px;text-align:center;border-radius:11px;background:${NAVY};color:#fff;font-size:12px;font-weight:bold">${nn[1]}</span><span style="font-size:14px;line-height:1.5;color:${INK}">${inline(nn[2])}</span></div>`; const c = l.match(/^\s*\[\[cita\|(.*?)\|(.*?)\]\]\s*$/); return c
         ? `<div style="margin:6px 0 16px;background:${NAVY};border-radius:14px;padding:18px 20px;text-align:center;border-bottom:5px solid ${GOLD}"><div style="font-size:11px;letter-spacing:1.5px;color:${GOLD};font-weight:bold">FECHA Y HORA</div><div style="font-size:24px;line-height:1.25;font-weight:bold;color:#fff;margin-top:6px">${esc(c[1])}</div><div style="margin-top:10px"><span style="display:inline-block;background:${GOLD};color:${NAVY};font-size:22px;font-weight:bold;padding:5px 20px;border-radius:999px">${esc(c[2])} h</span></div></div>`
         : `<p style="margin:0 0 8px;font-size:14px;line-height:1.55;color:${INK}">${inline(l)}</p>`; }).join('')}</div>`;
     }).join('');

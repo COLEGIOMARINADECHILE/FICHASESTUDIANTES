@@ -268,6 +268,11 @@ Object.assign(app, {
     const u = this.findStaff(label);
     a.responsable = u ? u.name : label.trim();
     a.responsableId = u ? String(u.id) : '';
+    // Apoderado(a) como responsable: queda vinculado a la familia (con su correo de la ficha) para avisarle sus acuerdos
+    const s = State.rawStudents.find(x => sameId(x.id, State.ivForm.studentId)), c = (s && s.contacto) || {}, N = x => String(x || '').toLowerCase().trim();
+    const esApo = !u && (/^apoderad/i.test(label.trim()) || (c.apoderado && N(label) === N(c.apoderado)));
+    a.familia = !!esApo; a.correo = esApo ? (c.email || '') : '';
+    if (esApo) { a.responsable = c.apoderado ? `Apoderado(a) ${c.apoderado}` : 'Apoderado(a)'; this.renderIvForm(); }
   },
   renderIvForm() {
     const f = State.ivForm;
@@ -338,7 +343,8 @@ Object.assign(app, {
             <span class="iv-agreement__n num">${i + 1}</span>
             <textarea class="input" rows="2" aria-label="Acuerdo ${i + 1}" placeholder="Qué se acordó" oninput="app.ivSet('acuerdos.${i}.text', this.value)">${esc(a.text)}</textarea>
             <div class="iv-agreement__meta">
-              <input class="input" list="iv-resp-list" aria-label="Responsable" value="${esc(a.responsable)}" placeholder="Responsable: busque un funcionario o escriba" onchange="app.ivSetResponsable(${i}, this.value)">
+              <input class="input" list="iv-resp-list" aria-label="Responsable" value="${esc(a.responsable)}" placeholder="Responsable: funcionario, Apoderado(a) o Estudiante" onchange="app.ivSetResponsable(${i}, this.value)">
+              ${a.familia ? `<span class="cell-sub">${ico('mail')}${a.correo ? `Se le enviará un correo a ${esc(a.correo)}` : 'El apoderado(a) no tiene correo en la ficha: no se le podrá enviar el aviso'}</span>` : ''}
               <div class="row-field">
                 <select class="input input--sm" aria-label="Tipo de plazo" onchange="app.ivSet('acuerdos.${i}.plazoTipo', this.value); app.ivSet('acuerdos.${i}.plazo', ''); app.renderIvForm()">${options([['dia', 'Plazo: día'], ['mes', 'Plazo: mes']], a.plazoTipo || 'dia')}</select>
                 <input class="input" type="${a.plazoTipo === 'mes' ? 'month' : 'date'}" aria-label="Plazo" value="${esc(a.plazo)}" onchange="app.ivSet('acuerdos.${i}.plazo', this.value)">
@@ -347,6 +353,7 @@ Object.assign(app, {
             <button type="button" class="icon-btn icon-btn--danger" title="Quitar acuerdo" aria-label="Quitar acuerdo ${i + 1}" onclick="app.ivRemove('acuerdos', ${i})">${ico('trash-2')}</button>
           </div>`).join('')}</div>
           <button type="button" class="btn btn--sm" onclick="app.ivAdd('acuerdos')">${ico('plus')}Agregar acuerdo</button>
+          <label class="check"><input type="checkbox" ${f.avisarAcuerdos === false ? '' : 'checked'} onchange="app.ivSet('avisarAcuerdos', this.checked)"><span>Avisar por correo a los responsables de los acuerdos (funcionarios y apoderado(a)) al guardar</span></label>
         </fieldset>
 
         <fieldset class="iv-block"><legend>${ico('calendar-plus')}Próxima entrevista (opcional)</legend>
@@ -382,6 +389,7 @@ Object.assign(app, {
     Object.assign(s, { contacto: out.contacto || s.contacto, contactos: out.contactos || s.contactos, redes: out.redes || s.redes });
     State.lastInterview = out.intervention;
     if (!this.isQuickOnly() && out.intervention) DB.upsertLocal('interventions', out.intervention);
+    if (out.intervention && f.avisarAcuerdos !== false && this.acuAvisarNuevos) setTimeout(() => this.acuAvisarNuevos(out.intervention), 600);
     if (f.quick && this.logQuick) this.logQuick(s, f.tipo);
     ui.guard = null;
     toast(f.id ? 'Entrevista actualizada' : 'Entrevista guardada en la ficha del estudiante');

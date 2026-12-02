@@ -20,6 +20,7 @@
     ['Ver mi calendario de entrevistas', 'Calendario de entrevistas', 'calendario entrevistas feriados dias libres agenda', 'Calendario de entrevistas', () => app.calAbrir()],
     ['Ver todas las entrevistas por curso o por funcionario', 'Registro de entrevistas', 'entrevistas registro profesor jefe cursos cuantas entrevistas informe papel plataforma', 'Registro de entrevistas', nav('entrevistas_reg')],
     ['Subir entrevistas firmadas en papel (PDF escaneado)', 'Cargas masivas › Entrevistas firmadas', 'subir cargar entrevista firmada papel escaneada pdf ficha respaldo firma', 'Cargas masivas', () => { app.navigate('cargas'); setTimeout(() => app.efAbrir(), 200); }],
+    ['Ver mis acuerdos pendientes (aviso)', 'Aviso de acuerdos', 'acuerdos pendientes cumplir recordatorio aviso mis acuerdos tareas por hacer', '', () => app.acuMostrar(true)],
     ['Hacer una carta de compromiso', 'Cartas de compromiso', 'carta compromiso apoderado asistencia academico conducta reforzamiento word firmar', 'Cartas de compromiso', nav('cartas_fmt')],
     ['Ver mis acciones registradas', 'Mis acciones', 'mis acciones registros que he hecho editar mis registros', 'Mis acciones', nav('mine')],
     ['Ver una ficha de estudiante o un curso', 'Directorio escolar', 'ficha estudiante curso listado alumno directorio buscar alumno', 'Directorio escolar', nav('courses')],
