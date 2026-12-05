@@ -270,7 +270,7 @@ Object.assign(app, {
     a.responsableId = u ? String(u.id) : '';
     // Apoderado(a) como responsable: queda vinculado a la familia (con su correo de la ficha) para avisarle sus acuerdos
     const s = State.rawStudents.find(x => sameId(x.id, State.ivForm.studentId)), c = (s && s.contacto) || {}, N = x => String(x || '').toLowerCase().trim();
-    const esApo = !u && (/^apoderad/i.test(label.trim()) || (c.apoderado && N(label) === N(c.apoderado)));
+    const esApo = !u && (/^(apoderad|madre|padre|mam[aá]\b|pap[aá]\b)/i.test(label.trim()) || (c.apoderado && (N(label) === N(c.apoderado) || (this.jefeCoincide && this.jefeCoincide(label, c.apoderado)))));
     a.familia = !!esApo; a.correo = esApo ? (c.email || '') : '';
     if (esApo) { a.responsable = c.apoderado ? `Apoderado(a) ${c.apoderado}` : 'Apoderado(a)'; this.renderIvForm(); }
   },
@@ -390,7 +390,7 @@ Object.assign(app, {
     Object.assign(s, { contacto: out.contacto || s.contacto, contactos: out.contactos || s.contactos, redes: out.redes || s.redes });
     State.lastInterview = out.intervention;
     if (!this.isQuickOnly() && out.intervention) DB.upsertLocal('interventions', out.intervention);
-    if (out.intervention && f.avisarAcuerdos !== false && this.acuAvisarNuevos) setTimeout(() => this.acuAvisarNuevos(out.intervention, f.correoTextos), 600);
+    if (out.intervention && f.avisarAcuerdos !== false && this.acuAvisarNuevos) setTimeout(() => this.acuAvisarNuevos(out.intervention, f.correoTextos, f.acuerdos), 600);
     if (f.quick && this.logQuick) this.logQuick(s, f.tipo);
     ui.guard = null;
     toast(f.id ? 'Entrevista actualizada' : 'Entrevista guardada en la ficha del estudiante');
@@ -457,7 +457,7 @@ app.REPORTS.entrevista = function () {
   const parts = e.participantes || [];
   return {
     filename: `Entrevista_${String(iv.studentName || '').replace(/\s+/g, '_')}_${iv.date || ''}.pdf`, title: String(iv.type || 'ACTA DE ENTREVISTA').toUpperCase(), student: true,
-    body: `${docKv([[['Fecha', fmtDate(iv.date)], ['Hora', esc(e.hora || '-')]], [['Lugar', esc(e.lugar || '-')], ['Realiza la entrevista', esc(e.entrevistador?.name || iv.professional || '')]], ...((e.apoyo || []).length ? [[['Apoyan la entrevista', esc(e.apoyo.map(p => `${p.name}${p.cargo ? ` (${p.cargo})` : ''}`).join(', '))], ['', '']]] : [])])}
+    body: `<div class="doc-entrev">${docKv([[['Fecha', fmtDate(iv.date)], ['Hora', esc(e.hora || '-')]], [['Lugar', esc(e.lugar || '-')], ['Realiza la entrevista', esc(e.entrevistador?.name || iv.professional || '')]], ...((e.apoyo || []).length ? [[['Apoyan la entrevista', esc(e.apoyo.map(p => `${p.name}${p.cargo ? ` (${p.cargo})` : ''}`).join(', '))], ['', '']]] : [])])}
       ${e.red ? `<div class="doc-avoid">${docH('Red de apoyo')}${docKv([[['Institución', esc(e.red.institucion)], ['Tipo de red', esc(e.red.tipo || '-')]], [['Correo', esc(e.red.correo || '-')], ['Teléfono', esc(e.red.telefono || '-')]]])}</div>` : ''}
       ${parts.length ? `<div class="doc-avoid">${docH('Personas entrevistadas y asistentes')}${docTable(['Nombre', 'Calidad', 'Relación o cargo', 'Correo', 'Teléfono'], parts.map(p => [esc(p.nombre), esc(p.tipo), esc(p.relacion || ''), esc(p.correo || ''), esc(p.telefono || '')]), '')}</div>` : ''}
       <div class="doc-avoid">${docH('Motivo')}<div class="doc-box doc-pre">${esc(e.motivo || '')}</div></div>
@@ -474,6 +474,6 @@ app.REPORTS.entrevista = function () {
       })()}
       ${State.export.incluirAcuerdos === false ? '' : `<div class="doc-avoid">${docH('Acuerdos de esta entrevista')}${(iv.agreements || []).length ? docTable(['N°', 'Acuerdo', 'Responsable', 'Plazo', 'Estado'], iv.agreements.map((a, i) => [i + 1, esc(a.text), esc(a.responsable || '-'), esc(app.fmtPlazo(a)), esc(app.agreementStatusText(a))]), '') : '<p class="doc-muted">Sin acuerdos.</p>'}</div>`}
       ${e.proxima ? `<p><strong>Próxima entrevista:</strong> ${fmtDate(e.proxima.fecha)}${e.proxima.hora ? ` a las ${esc(e.proxima.hora)}` : ''}${e.proxima.con ? `, con ${esc(e.proxima.con)}` : ''}${e.proxima.lugar ? `, en ${esc(e.proxima.lugar)}` : ''}.</p>` : ''}
-      <p class="doc-muted">Los participantes declaran conocer el contenido de esta acta. Información confidencial, protegida por la Ley N° 21.719 sobre protección de datos personales.</p>`
+      <p class="doc-muted">Los participantes declaran conocer el contenido de esta acta. Información confidencial, protegida por la Ley N° 21.719 sobre protección de datos personales.</p></div>`
   };
 };

@@ -108,9 +108,8 @@ Object.assign(app, {
     const logoUrl = new URL('img/logo-colegio.png', location.href).href;
     return API.call('enviarEntrevistaCorreo', { to, nombre, asunto, texto, logoUrl, pageUrl: '', studentId });
   },
-  /** Al guardar una entrevista: un correo por responsable con sus acuerdos nuevos (funcionarios y apoderado(a)). */
-  /** Responsables con correo (funcionarios y apoderado) de una lista de acuerdos; también los que no tienen correo. */
-  acuGrupos(acuerdos, s, { saltarAvisados = true } = {}) {
+  /** Responsables con correo (funcionarios, incluida la persona que registra, y apoderado) de una lista de acuerdos; también los que no tienen correo. */
+  acuGrupos(acuerdos, s, { saltarAvisados = true, incluirYo = true } = {}) {
     const me = State.currentUser, grupos = {}, sinCorreo = [];
     (acuerdos || []).forEach((a, i) => {
       if (!a || !String(a.text || '').trim() || (saltarAvisados && a.avisado) || !this.agreementOpen(a)) return;
@@ -121,7 +120,7 @@ Object.assign(app, {
       }
       const r = String(a.responsable || '').split(/\s[—–-]\s/)[0];
       const u = (State.users || []).find(x => a.responsableId ? sameId(x.id, a.responsableId) : (r.trim() && (acuNorm(r) === acuNorm(x.name) || (this.jefeCoincide && this.jefeCoincide(r, x.name)))));
-      if (!u || sameId(u.id, me.id)) return; // a uno mismo no se le envía el aviso de lo que acaba de escribir
+      if (!u || (!incluirYo && sameId(u.id, me.id))) return; // también se avisa a quien registra el acuerdo (es su respaldo)
       if (!u.email) { if (!sinCorreo.includes(u.name)) sinCorreo.push(u.name); return; }
       const k = 'F:' + u.id; (grupos[k] = grupos[k] || { k, tipo: 'fun', correo: u.email, nombre: u.name, idx: [] }).idx.push(i);
     });
@@ -148,28 +147,45 @@ Object.assign(app, {
     return `<details class="subpanel acu-mails" ${f.verCorreos ? 'open' : ''} ontoggle="State.ivForm.verCorreos=this.open"><summary><strong>${ico('mail')}Ver cómo se verán los correos de los acuerdos</strong> <span class="muted small">(${g.lista.length} correo${g.lista.length === 1 ? '' : 's'})</span></summary>
       ${cuerpo || '<p class="muted small">Ningún responsable tiene correo registrado: no se enviará ningún correo.</p>'}
       ${g.sinCorreo.length ? `<p class="note" data-tone="warn">${ico('alert-triangle')}<span>Sin correo registrado (no se les podrá avisar): <strong>${esc(g.sinCorreo.join(', '))}</strong>.</span></p>` : ''}
-      <p class="muted small">El correo se envía <strong>una sola vez</strong>, al guardar la entrevista. Después, el recordatorio es la ventana emergente al ingresar, hasta que el acuerdo se marque como realizado. El texto base se cambia en Administración → Correos.</p></details>`;
+      <p class="muted small">El correo se envía <strong>una sola vez</strong>, al guardar la entrevista (también a usted, como respaldo). Después, el recordatorio es la ventana emergente al ingresar, hasta que el acuerdo se marque como realizado. El texto base se cambia en Administración → Correos.</p></details>`;
   },
   acuTextoCorreo(k, v) { const f = State.ivForm; f.correoTextos = f.correoTextos || {}; f.correoTextos[k] = v; const p = document.getElementById('acu-prev-' + k); if (p) p.innerHTML = this.correoPreviewHtml(v); },
   /** Cantidad de acuerdos pendientes de la persona (para la insignia del menú). */
-  acuCuenta() { try { return this.acuPendientes().length; } catch (e) { return 0; } },
-  /** Al guardar una entrevista: un correo por responsable con sus acuerdos (funcionarios y apoderado(a)), una sola vez. */
-  async acuAvisarNuevos(iv, textos = {}) {
-    if (API.demo || !iv || !(iv.agreements || []).length) return;
+  acuCuenta() { try { return this.acuPendientes().length; } catch (e) { return 0; } },  /**
+   * Al guardar una entrevista: un correo por responsable con sus acuerdos (funcionarios, incluida la persona que
+   * registra, y apoderado(a)). Se usa lo escrito en el formulario, aunque el servidor aún no guarde la marca de
+   * apoderado. Siempre informa qué se envió y a quién no se pudo avisar. opts.forzar reenvía aunque ya se haya avisado.
+   */
+  async acuAvisarNuevos(iv, textos = {}, formAcuerdos = null, opts = {}) {
+    if (!iv || !(iv.agreements || []).length) return;
+    if (API.demo) { toast('Modo de demostración: los correos de acuerdos no se envían.'); return; }
     const s = State.rawStudents.find(x => sameId(x.id, iv.studentId)); if (!s) return;
-    const h = State.rawInterventions.find(x => sameId(x.id, iv.id)) || iv, { lista } = this.acuGrupos(h.agreements, s);
-    if (!lista.length) return;
+    const h = State.rawInterventions.find(x => sameId(x.id, iv.id)) || iv, delForm = (formAcuerdos || []).filter(a => a && String(a.text || '').trim());
+    // Lo escrito en el formulario manda para «familia», correo y responsable (el servidor puede no devolverlos)
+    const ags = (h.agreements || []).map((a, i) => { const x = delForm[i] && String(delForm[i].text).trim() === String(a.text).trim() ? delForm[i] : (delForm.find(y => String(y.text).trim() === String(a.text).trim()) || {}); return { ...a, familia: x.familia != null ? !!x.familia : !!a.familia, correo: x.correo || a.correo || '', responsableId: a.responsableId || x.responsableId || '' }; });
+    const { lista, sinCorreo } = this.acuGrupos(ags, s, { saltarAvisados: !opts.forzar });
+    if (!lista.length) {
+      if (sinCorreo.length) notice({ type: 'warn', title: 'No se envió correo de acuerdos', msg: `No hay correo registrado para: ${sinCorreo.join(', ')}. Agregue el correo en la ficha del estudiante (apoderado) o en Administración → Funcionarios y use «Reenviar correo de acuerdos».` });
+      else if (ags.some(a => this.agreementOpen(a) && !a.avisado)) toast('No se envió correo de acuerdos: ningún acuerdo tiene un responsable con correo.');
+      return;
+    }
     const enviados = [], fallos = [], marcados = new Set();
     for (const g of lista) {
-      const c = this.acuCorreoDe(g, h.agreements, s, h.date), texto = textos && textos[g.k] ? textos[g.k] : c.texto;
-      try { await this.acuEnviar(g.correo, g.nombre, c.asunto, texto, s.id); enviados.push(g.nombre); g.idx.forEach(i => marcados.add(i)); }
+      const c = this.acuCorreoDe(g, ags, s, h.date), texto = textos && textos[g.k] ? textos[g.k] : c.texto;
+      try { await this.acuEnviar(g.correo, g.nombre, c.asunto, texto, s.id); enviados.push(`${g.nombre} (${g.correo})`); g.idx.forEach(i => marcados.add(i)); }
       catch (e) { fallos.push(`${g.nombre}: ${e.message}`); }
     }
-    if (marcados.size) { try { await DB.patch('interventions', h.id, { agreements: h.agreements.map((a, i) => marcados.has(i) ? { ...a, avisado: today() } : a) }); } catch (e) { console.warn(e); } }
-    if (enviados.length) toast(`Correo enviado a: ${enviados.join(', ')}`);
-    if (fallos.length) notice({ type: 'warn', title: 'Algunos avisos no se enviaron', items: fallos });
-  }
-});
+    // Se guarda la marca de «avisado» y también «familia/correo», para que no se pierdan
+    try { await DB.patch('interventions', h.id, { agreements: ags.map((a, i) => marcados.has(i) ? { ...a, avisado: today() } : a) }); } catch (e) { console.warn(e); }
+    const items = [...enviados.map(x => 'Correo enviado a ' + x), ...sinCorreo.map(x => `Sin correo registrado, no se pudo avisar a ${x}`), ...fallos.map(x => 'No se envió: ' + x)];
+    notice({ type: fallos.length || sinCorreo.length ? 'warn' : 'success', title: enviados.length ? 'Correos de acuerdos enviados' : 'No se envió ningún correo de acuerdos', items });
+  },
+  /** Botón de la tarjeta de la entrevista: vuelve a enviar los correos de los acuerdos pendientes. */
+  acuReenviarBtn(r) {
+    if (!(r.agreements || []).some(a => a && a.text && this.agreementOpen(a))) return '';
+    if (!(hasAccess('editar_fichas') || hasAccess('agregar_entrevistas') || sameId(r.professionalId, State.currentUser.id))) return '';
+    return ` <button type="button" class="btn btn--sm" title="Volver a enviar por correo los acuerdos pendientes a sus responsables" onclick="app.acuAvisarNuevos(app.findIntervention(${jsq(String(r.id))}), {}, null, { forzar: true })">${ico('mail')}Reenviar correo de acuerdos</button>`;
+  }});
 
 (() => {
   // Al ingresar: aviso emergente una vez por sesión (espera a que no haya otra ventana abierta)
