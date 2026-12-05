@@ -170,11 +170,15 @@ Object.assign(app, {
       return;
     }
     const enviados = [], fallos = [], marcados = new Set();
-    for (const g of lista) {
-      const c = this.acuCorreoDe(g, ags, s, h.date), texto = textos && textos[g.k] ? textos[g.k] : c.texto;
-      try { await this.acuEnviar(g.correo, g.nombre, c.asunto, texto, s.id); enviados.push(`${g.nombre} (${g.correo})`); g.idx.forEach(i => marcados.add(i)); }
-      catch (e) { fallos.push(`${g.nombre}: ${e.message}`); }
-    }
+    // Respuesta inmediata: aviso de «Enviando…» y envíos en paralelo (antes se esperaba correo por correo)
+    const done = opts.forzar ? ui.busy('Enviando correos de acuerdos', `${lista.length} correo${lista.length === 1 ? '' : 's'}. Un momento…`) : (toast('Enviando los correos de acuerdos…'), () => {});
+    try {
+      await Promise.all(lista.map(async g => {
+        const c = this.acuCorreoDe(g, ags, s, h.date), texto = textos && textos[g.k] ? textos[g.k] : c.texto;
+        try { await this.acuEnviar(g.correo, g.nombre, c.asunto, texto, s.id); enviados.push(`${g.nombre} (${g.correo})`); g.idx.forEach(i => marcados.add(i)); }
+        catch (e) { fallos.push(`${g.nombre}: ${e.message}`); }
+      }));
+    } finally { done(); }
     // Se guarda la marca de «avisado» y también «familia/correo», para que no se pierdan
     try { await DB.patch('interventions', h.id, { agreements: ags.map((a, i) => marcados.has(i) ? { ...a, avisado: today() } : a) }); } catch (e) { console.warn(e); }
     const items = [...enviados.map(x => 'Correo enviado a ' + x), ...sinCorreo.map(x => `Sin correo registrado, no se pudo avisar a ${x}`), ...fallos.map(x => 'No se envió: ' + x)];

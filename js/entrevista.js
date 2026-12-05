@@ -456,12 +456,12 @@ app.REPORTS.entrevista = function () {
   const e = iv.entrevista || {};
   const parts = e.participantes || [];
   return {
-    filename: `Entrevista_${String(iv.studentName || '').replace(/\s+/g, '_')}_${iv.date || ''}.pdf`, title: String(iv.type || 'ACTA DE ENTREVISTA').toUpperCase(), student: true,
-    body: `<div class="doc-entrev">${docKv([[['Fecha', fmtDate(iv.date)], ['Hora', esc(e.hora || '-')]], [['Lugar', esc(e.lugar || '-')], ['Realiza la entrevista', esc(e.entrevistador?.name || iv.professional || '')]], ...((e.apoyo || []).length ? [[['Apoyan la entrevista', esc(e.apoyo.map(p => `${p.name}${p.cargo ? ` (${p.cargo})` : ''}`).join(', '))], ['', '']]] : [])])}
+    filename: `Entrevista_${String(iv.studentName || '').replace(/\s+/g, '_')}_${iv.date || ''}.pdf`, title: String(iv.type || 'ACTA DE ENTREVISTA').toUpperCase(), student: true, info: false,
+    body: `<div class="doc-entrev">${(() => { const st = app.getStudent ? app.getStudent(iv.studentId) : null; return docKv([[['Estudiante', esc(st ? app.formatStudentName(st.name) : (iv.studentName || ''))], ['RUT', esc(st ? st.rut : '')]], [['Curso', esc(st ? st.curso : '')], ['Fecha y hora', fmtDate(iv.date) + (e.hora ? ' · ' + esc(e.hora) + ' h' : '')]], [['Realiza la entrevista', esc(e.entrevistador?.name || iv.professional || '')], ['Lugar', esc(e.lugar || '-')]], ...((e.apoyo || []).length ? [[['Apoyan la entrevista', esc(e.apoyo.map(p => `${p.name}${p.cargo ? ` (${p.cargo})` : ''}`).join(', '))], ['', '']]] : [])]); })()}
       ${e.red ? `<div class="doc-avoid">${docH('Red de apoyo')}${docKv([[['Institución', esc(e.red.institucion)], ['Tipo de red', esc(e.red.tipo || '-')]], [['Correo', esc(e.red.correo || '-')], ['Teléfono', esc(e.red.telefono || '-')]]])}</div>` : ''}
-      ${parts.length ? `<div class="doc-avoid">${docH('Personas entrevistadas y asistentes')}${docTable(['Nombre', 'Calidad', 'Relación o cargo', 'Correo', 'Teléfono'], parts.map(p => [esc(p.nombre), esc(p.tipo), esc(p.relacion || ''), esc(p.correo || ''), esc(p.telefono || '')]), '')}</div>` : ''}
-      <div class="doc-avoid">${docH('Motivo')}<div class="doc-box doc-pre">${esc(e.motivo || '')}</div></div>
-      ${e.desarrollo ? `<div class="doc-avoid">${docH('Desarrollo')}<div class="doc-box doc-pre">${esc(e.desarrollo)}</div></div>` : (!e.motivo ? `<div class="doc-box doc-pre">${esc(String(iv.background || '').replace(/\*\*/g, ''))}</div>` : '')}
+      ${parts.length ? `<div>${docH('Personas entrevistadas y asistentes')}${docTable(['Nombre', 'Calidad', 'Relación o cargo', 'Correo', 'Teléfono'], parts.map(p => [esc(p.nombre), esc(p.tipo), esc(p.relacion || ''), esc(p.correo || ''), esc(p.telefono || '')]), '', 'doc-table--asist')}</div>` : ''}
+      <div>${docH('Motivo')}<div class="doc-box doc-pre">${esc(e.motivo || '')}</div></div>
+      ${e.desarrollo ? `<div>${docH('Desarrollo')}<div class="doc-box doc-pre">${esc(e.desarrollo)}</div></div>` : (!e.motivo ? `<div class="doc-box doc-pre">${esc(String(iv.background || '').replace(/\*\*/g, ''))}</div>` : '')}
       ${(() => {
         // Seguimiento: acuerdos de entrevistas anteriores del mismo estudiante, con su estado actual
         const prev = State.rawInterventions
@@ -470,9 +470,9 @@ app.REPORTS.entrevista = function () {
           .flatMap(h => (h.agreements || []).filter(a => a.text).map(a => ({ ...a, fechaIv: h.date })));
         if (!prev.length || State.export.incluirSeguimiento === false) return '';
         const hechos = prev.filter(a => app.agreementState(a) === 'si').length;
-        return `<div class="doc-avoid">${docH('Seguimiento de acuerdos anteriores')}<p class="doc-muted">${hechos} de ${prev.length} acuerdo(s) realizados. Estado a la fecha de impresión (${fmtDate(today())}).</p>${docTable(['Entrevista', 'Acuerdo', 'Responsable', 'Plazo', 'Estado y cumplimiento'], prev.map(a => [fmtDate(a.fechaIv), esc(a.text), esc(a.responsable || '-'), esc(app.fmtPlazo(a)), esc(app.agreementStatusText(a))]), '')}</div>`;
+        return `<div>${docH('Seguimiento de acuerdos anteriores')}<p class="doc-muted">${hechos} de ${prev.length} acuerdo(s) realizados. Estado a la fecha de impresión (${fmtDate(today())}).</p>${docTable(['Entrevista', 'Acuerdo', 'Responsable', 'Plazo', 'Estado y cumplimiento'], prev.map(a => [fmtDate(a.fechaIv), esc(a.text), esc(a.responsable || '-'), esc(app.fmtPlazo(a)), esc(app.agreementStatusText(a))]), '', 'doc-table--acu')}</div>`;
       })()}
-      ${State.export.incluirAcuerdos === false ? '' : `<div class="doc-avoid">${docH('Acuerdos de esta entrevista')}${(iv.agreements || []).length ? docTable(['N°', 'Acuerdo', 'Responsable', 'Plazo', 'Estado'], iv.agreements.map((a, i) => [i + 1, esc(a.text), esc(a.responsable || '-'), esc(app.fmtPlazo(a)), esc(app.agreementStatusText(a))]), '') : '<p class="doc-muted">Sin acuerdos.</p>'}</div>`}
+      ${State.export.incluirAcuerdos === false ? '' : `<div class="doc-avoid">${docH('Acuerdos de esta entrevista')}${(iv.agreements || []).length ? docTable(['N°', 'Acuerdo', 'Responsable', 'Plazo', 'Estado'], iv.agreements.map((a, i) => [i + 1, esc(a.text), esc(a.responsable || '-'), esc(app.fmtPlazo(a)), esc(app.agreementStatusText(a))]), '', 'doc-table--acu') : '<p class="doc-muted">Sin acuerdos.</p>'}</div>`}
       ${e.proxima ? `<p><strong>Próxima entrevista:</strong> ${fmtDate(e.proxima.fecha)}${e.proxima.hora ? ` a las ${esc(e.proxima.hora)}` : ''}${e.proxima.con ? `, con ${esc(e.proxima.con)}` : ''}${e.proxima.lugar ? `, en ${esc(e.proxima.lugar)}` : ''}.</p>` : ''}
       <p class="doc-muted">Los participantes declaran conocer el contenido de esta acta. Información confidencial, protegida por la Ley N° 21.719 sobre protección de datos personales.</p></div>`
   };

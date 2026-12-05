@@ -66,13 +66,13 @@ Object.assign(app, {
         <label class="check"><input type="checkbox" id="export-sig" checked onchange="el('signature-selector').hidden=!this.checked"><span>Incluir firmas al final</span></label>
         <div id="signature-selector" class="subpanel">
           <h4>${ico('pen-tool')}Firmas del documento</h4>
-          <div class="sig-add">
+          <div id="signature-list" class="stack"></div>
+          <div class="sig-add" style="margin-top:10px"><strong class="small" style="flex:1 1 100%">Agregar otra firma</strong>
             <select id="custom-sig-role" class="input" aria-label="Cargo" onchange="app.onSigRoleChange()">${options([...SIG_ROLES.map(r => [r, r]), ['OTRO', 'OTRO (escribir cargo)...']])}</select>
             <input id="custom-sig-other" class="input" placeholder="Cargo" aria-label="Cargo personalizado" hidden oninput="this.value=this.value.toUpperCase()">
             <input id="custom-sig-name" class="input" placeholder="Nombre de quien firma" aria-label="Nombre de quien firma" oninput="this.value=this.value.toUpperCase()">
             <button type="button" class="btn btn--sm" onclick="app.addCustomSignature()">Añadir firma</button>
           </div>
-          <div id="signature-list" class="stack"></div>
         </div>
       </div>`,
       onOk: () => this.executeExport()
@@ -412,8 +412,8 @@ Object.assign(app, {
   /** Escala de dibujo del PDF. Los navegadores (sobre todo en celular y Safari) dejan el PDF en blanco si la imagen
    *  del documento es demasiado grande; en informes largos se baja la escala para que nunca salga en blanco. */
   pdfEscala(anchoPx, elemento) {
-    const alto = Math.max(400, ((elemento && elemento.scrollHeight) || 1200) * 1.12), s = Math.sqrt(11e6 / (anchoPx * alto));
-    return Math.round(Math.max(0.7, Math.min(2, s)) * 100) / 100;
+    const alto = Math.max(400, ((elemento && elemento.scrollHeight) || 1200) * 1.12), s = Math.sqrt(7e6 / (anchoPx * alto));
+    return Math.round(Math.max(0.7, Math.min(1.5, s)) * 100) / 100;
   },
   async executeExport(opts = {}) {
     const word = State.export.format === 'word' && !opts.forcePdf;
@@ -435,12 +435,12 @@ Object.assign(app, {
       <td class="doc-header__l"><img src="${esc(v.schoolLogo)}" alt="" crossorigin="anonymous"></td>
       <td class="doc-header__c"><h2>COLEGIO MARINA DE CHILE</h2></td>
       <td class="doc-header__r"><img src="${esc(v.slepLogo)}" alt="" crossorigin="anonymous"></td></tr></table>`;
-    const info = s ? docKv([[['Estudiante', esc(this.formatStudentName(s.name))], ['RUT', esc(s.rut)]], [['Curso', esc(s.curso)], ['Fecha', fmtDate(today())]]]) : '';
+    const info = s && r.info !== false ? docKv([[['Estudiante', esc(this.formatStudentName(s.name))], ['RUT', esc(s.rut)]], [['Curso', esc(s.curso)], ['Fecha', fmtDate(today())]]]) : '';
 
     // Ancho útil en píxeles según hoja y orientación (evita que se corte el borde derecho)
     const landscape = !!r.wide;
     const size = State.export.size || 'letter';
-    const mv = landscape ? 15 : 25, mh = landscape ? 15 : 30;
+    const mv = landscape ? 15 : 12, mh = landscape ? 15 : 15;
     const paperW = landscape ? (size === 'legal' ? 355.6 : 279.4) : 215.9;
     const widthPx = Math.round((paperW - mh * 2) * (96 / 25.4));
 
@@ -453,12 +453,13 @@ Object.assign(app, {
     host.innerHTML = `<div id="capture-area" class="doc" style="width:${widthPx}px">${header}<h1 class="doc-title">${r.title}</h1>${info}<div>${r.body}</div>${r.normative ? this.normativeHtml() : ''}${includeSig ? this.signaturesHtml() : ''}<div class="doc-pad"></div></div>`;
     document.body.appendChild(host);
     document.documentElement.classList.add('is-exporting');
+    await new Promise(res => requestAnimationFrame(() => setTimeout(res, 40))); // deja pintar el aviso «Generando» antes del trabajo pesado
     await Promise.all(Array.from(host.querySelectorAll('img')).map(img => (img.complete && img.naturalHeight) ? null : new Promise(res => { img.onload = img.onerror = res; setTimeout(res, 4000); })));
     try {
       if (word) { await this.exportWord(el('capture-area'), r.filename, size, landscape, [mv, mh]); return false; }
       await html2pdf().set({
-        margin: [mv, mh, mv, mh], filename: r.filename, image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: this.pdfEscala(widthPx, el('capture-area')), useCORS: true, letterRendering: true, backgroundColor: cssVar('--doc-paper') || null, width: widthPx, windowWidth: widthPx, scrollX: 0, scrollY: 0, x: 0, y: 0 },
+        margin: [mv, mh, mv, mh], filename: r.filename, image: { type: 'jpeg', quality: 0.92 },
+        html2canvas: { scale: this.pdfEscala(widthPx, el('capture-area')), useCORS: true, letterRendering: false, backgroundColor: cssVar('--doc-paper') || null, width: widthPx, windowWidth: widthPx, scrollX: 0, scrollY: 0, x: 0, y: 0 },
         jsPDF: { unit: 'mm', format: size, orientation: landscape ? 'landscape' : 'portrait' },
         pagebreak: { mode: ['css', 'legacy'], avoid: ['.doc-avoid', 'tr', 'h4'] }
       }).from(el('capture-area')).save();

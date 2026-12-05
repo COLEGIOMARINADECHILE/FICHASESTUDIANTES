@@ -2128,7 +2128,50 @@ button.asj-chip{cursor:pointer;font:inherit}button.asj-chip:hover{filter:brightn
 .doc-entrev tr{page-break-inside:avoid}
 .doc-entrev .doc-muted{font-size:9pt}
 .doc-entrev p{font-size:10.5pt;line-height:1.45}
-.doc-host:has(.doc-entrev) .doc-sigs{margin-top:14px}
-.doc-host:has(.doc-entrev) .doc-sigs td{padding-bottom:10px}
-.doc-host:has(.doc-entrev) .doc-sig{margin-top:34px}
-.doc-host:has(.doc-entrev) .doc-title{margin-bottom:10px}
+.doc:has(.doc-entrev) .doc-sigs{margin-top:14px}
+.doc:has(.doc-entrev) .doc-sigs td{padding-bottom:10px}
+.doc:has(.doc-entrev) .doc-sig{margin-top:34px}
+.doc:has(.doc-entrev) .doc-title{margin-bottom:10px}
+
+/* ===== Acta de entrevista: columnas fijas y texto que se ajusta (nada se corta a la derecha) ===== */
+.doc-entrev .doc-kv,.doc-entrev .doc-table{table-layout:fixed;width:100%}
+.doc-entrev td,.doc-entrev th{overflow-wrap:anywhere;word-break:normal}
+.doc-entrev .doc-kv th{width:17%}
+.doc-entrev .doc-kv td{width:33%}
+.doc-entrev .doc-table--asist th:nth-child(1){width:30%}
+.doc-entrev .doc-table--asist th:nth-child(2){width:12%}
+.doc-entrev .doc-table--asist th:nth-child(3){width:12%}
+.doc-entrev .doc-table--asist th:nth-child(4){width:29%}
+.doc-entrev .doc-table--asist th:nth-child(5){width:17%}
+.doc-entrev .doc-table--acu th:nth-child(1){width:6%}
+.doc-entrev .doc-table--acu th:nth-child(2){width:44%}
+.doc-entrev .doc-table--acu th:nth-child(3){width:25%}
+.doc-entrev .doc-table--acu th:nth-child(4){width:12%}
+.doc-entrev .doc-table--acu th:nth-child(5){width:13%}
+.doc-entrev .doc-table--acu td{font-size:10pt}
+.doc-entrev .doc-pre{text-align:left}
+.sig-add{flex-wrap:wrap}
+
+/* ===== Acta de entrevista: más compacta para que quepa en una hoja ===== */
+.doc:has(.doc-entrev) .doc-header{margin-bottom:6px}
+.doc:has(.doc-entrev) .doc-header__l img{height:44px}
+.doc:has(.doc-entrev) .doc-title{margin:0 0 8px;font-size:14pt}
+.doc-entrev .doc-kv th,.doc-entrev .doc-kv td{padding:3px 7px;font-size:10pt}
+.doc-entrev .doc-table th,.doc-entrev .doc-table td{padding:3px 6px;font-size:9.5pt;line-height:1.3}
+.doc-entrev .doc-h{margin:8px 0 4px !important;font-size:11pt;padding-bottom:2px}
+.doc-entrev .doc-box{padding:6px 10px;font-size:10pt;line-height:1.42;margin-bottom:6px}
+.doc-entrev p{font-size:10pt;line-height:1.4;margin:4px 0}
+.doc-entrev .doc-muted{font-size:8.5pt}
+.doc-entrev .doc-table--asist th:nth-child(1){width:34%}
+.doc-entrev .doc-table--asist th:nth-child(2){width:11%}
+.doc-entrev .doc-table--asist th:nth-child(3){width:10%}
+.doc-entrev .doc-table--asist th:nth-child(4){width:29%}
+.doc-entrev .doc-table--asist th:nth-child(5){width:16%}
+.doc:has(.doc-entrev) .doc-sigs{margin-top:8px}
+.doc:has(.doc-entrev) .doc-sig{margin-top:26px}
+.doc:has(.doc-entrev) .doc-pad{display:none}
+.doc:has(.doc-entrev) .doc-sigs>p{display:none}
+.doc:has(.doc-entrev) .doc-sig{margin-top:20px;padding-top:4px}
+.doc:has(.doc-entrev) .doc-sigs td{padding:0 8px 4px}
+.doc:has(.doc-entrev) .doc-sigs{margin-top:4px}
+.doc-entrev .doc-h:first-child{margin-top:6px !important}
