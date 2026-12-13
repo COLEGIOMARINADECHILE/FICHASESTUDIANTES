@@ -306,7 +306,7 @@ ${b.tagline}`.trim();
         <p class="small">${kind === 'plan' ? `${(h.estrategias || []).length} estrategia(s) en ${new Set((h.estrategias || []).map(e => e.ambito)).size} ámbito(s). Archivo: ${esc(h.fuente || '-')}` : `${esc(h.fileName || '')}${h.description ? `. ${esc(h.description)}` : ''}`}</p>
         <footer class="record__foot"><span>${ico('user')}${esc(h.responsablePlan || h.uploadedBy || 'Equipo PIE')}</span>${varios && hasAccess('ver_fichas') ? `<button class="btn btn--sm btn--ghost" onclick="ui.close(); State.detailTab='pie'; app.openStudent(${jsq(s.id)})">Ver ficha PIE</button>` : ''}</footer>
       </article>`;
-      const detalle = kind === 'obs' ? esc(h.content) : kind === 'enf' ? `Motivo: ${esc(h.reason)}\nIntervención: ${esc(h.intervention)}${h.observation ? `\nObservación: ${esc(h.observation)}` : ''}` : esc(h.background || '');
+      const detalle = kind === 'obs' ? esc(h.content) : kind === 'enf' ? `Motivo: ${esc(h.reason)}\nIntervención: ${esc(h.intervention)}${h.observation ? `\nObservación: ${esc(h.observation)}` : ''}${h.accidente && app.segResumen ? `\n${esc(app.segResumen(h))}` : ''}` : esc(h.background || '');
       const prot = h.protocol ? `<p class="small"><strong>Protocolo:</strong> ${esc(h.protocol.type)}. <strong>Estado:</strong> ${esc(h.protocol.status || 'En Proceso')}.</p>` : '';
       return `<article class="record" data-tone="${cat}">
         <header class="record__head"><span class="record__icon">${ico(icon)}</span><div><span class="record__date num">${fmtDate(h.date)}</span><h3>${esc(kind === 'int' ? h.type : nombre.replace(/s$/, ''))}</h3>${quien}</div>

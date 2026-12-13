@@ -201,7 +201,7 @@ Object.assign(app, {
         rows.push([h.date, esc(h.type), conf ? (opts.includeConfidential && !h.restricted ? `Confidencial: <span class="doc-pre">${txt}</span>` : '[Información confidencial oculta]') : `<span class="doc-pre">${txt}</span>`, esc(h.professional)]);
       });
       s.observations.forEach(o => rows.push([o.date, 'Observación docente', 'Registro en aula', esc(o.professional)]));
-      s.nursing.forEach(n => rows.push([n.date, 'Atención enfermería', esc(n.reason), esc(n.professional)]));
+      s.nursing.forEach(n => rows.push([n.date, 'Atención enfermería', esc(n.reason) + (n.accidente && app.segResumen ? `<br><strong>${esc(app.segResumen(n))}</strong>` : ''), esc(n.professional)]));
       State.rawInclusionReports.filter(r => sameId(r.studentId, s.id)).forEach(r => rows.push([r.date || '', esc(r.type || 'Plan PIE'), 'Doc. inclusión y estrategias', esc(r.responsablePlan || 'Equipo PIE')]));
       app.getStudentEvidences(s.id).forEach(ev => rows.push([ev.date || '', `Respaldo: ${esc(ev.type || 'Archivo')}`, esc(ev.description || ev.fileName), esc(ev.uploadedBy || 'Sistema')]));
       rows.sort((a, b) => new Date(b[0]) - new Date(a[0]));
@@ -229,7 +229,7 @@ Object.assign(app, {
         }
       });
       State.rawObservations.forEach(o => { if (sameId(o.professionalId, pid) && inP(o.date)) regs.push([o.date, 'Observación docente', ...est(o.studentId), String(o.content || '').substring(0, 200)]); });
-      State.rawNursings.forEach(n => { if (sameId(n.professionalId, pid) && inP(n.date)) regs.push([n.date, 'Atención de enfermería', ...est(n.studentId), String(n.reason || '').substring(0, 200)]); });
+      State.rawNursings.forEach(n => { if (sameId(n.professionalId, pid) && inP(n.date)) regs.push([n.date, 'Atención de enfermería', ...est(n.studentId), String(n.reason || '').substring(0, 200) + (n.accidente && app.segResumen ? ' · ' + app.segResumen(n) : '')]); });
       State.studentPlans.forEach(p => { if (sameId(p.creatorId, pid) && inP(p.date)) regs.push([p.date, p.type || 'Plan individual', app.formatStudentName(String(p.studentName || '')), p.course || '-', String(p.objective || '').substring(0, 200)]); });
       State.coursePlans.forEach(p => { if (sameId(p.creatorId, pid) && inP(p.date)) regs.push([p.date, 'Plan de curso', 'Grupo curso completo', p.course || '-', String(p.objective || '').substring(0, 200)]); });
       State.rawEvidences.forEach(ev => { if (sameId(ev.uploaderId, pid) && inP(ev.date)) regs.push([ev.date, `Respaldo: ${ev.type || 'Archivo'}`, app.formatStudentName(String(ev.studentName || '')), ev.course || '-', String(ev.description || ev.fileName || '').substring(0, 200)]); });

@@ -71,7 +71,7 @@ Object.assign(app, {
       regs.push([i.date, i.type + (!mia && apoyo ? ' (apoyo)' : '') + (!mia && !apoyo && comp ? ' (compartida)' : ''), n, c, mostrar ? cortar(String(i.entrevista?.motivo || i.background || '').replace(/^Motivo:\s*/, '') + (o.detalle === 'completo' && i.entrevista?.desarrollo ? `\n${i.entrevista.desarrollo}` : '')) : 'Registro confidencial (detalle reservado)']);
     });
     if (o.tipos.observaciones) State.rawObservations.forEach(x => { if (sameId(x.professionalId, pid) && inP(x.date)) regs.push([x.date, 'Observación docente', ...est(x.studentId), cortar(x.content)]); });
-    if (o.tipos.enfermeria) State.rawNursings.forEach(n => { if (sameId(n.professionalId, pid) && inP(n.date)) regs.push([n.date, 'Atención de enfermería', ...est(n.studentId), cortar(n.reason + (n.intervention ? '. ' + n.intervention : ''))]); });
+    if (o.tipos.enfermeria) State.rawNursings.forEach(n => { if (sameId(n.professionalId, pid) && inP(n.date)) regs.push([n.date, 'Atención de enfermería', ...est(n.studentId), cortar(n.reason + (n.intervention ? '. ' + n.intervention : '') + (n.accidente && app.segResumen ? ' · ' + app.segResumen(n) : ''))]); });
     if (o.tipos.planes) {
       State.studentPlans.forEach(p => { if (sameId(p.creatorId, pid) && inP(p.date)) regs.push([p.date, p.type || 'Plan individual', app.formatStudentName(String(p.studentName || '')), p.course || '-', cortar(p.objective)]); });
       State.coursePlans.forEach(p => { if (sameId(p.creatorId, pid) && inP(p.date)) regs.push([p.date, 'Plan de curso', 'Grupo curso completo', p.course || '-', cortar(p.objective)]); });
