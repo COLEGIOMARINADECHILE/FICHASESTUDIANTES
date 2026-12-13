@@ -2216,3 +2216,20 @@ button.asj-chip{cursor:pointer;font:inherit}button.asj-chip:hover{filter:brightn
 .doc-pre-inf .doc-table--pre td,.doc-pre-inf .doc-table--pre th{padding:3px 6px !important}
 .doc-pre-inf .doc-table--pre td,.doc-pre-inf .doc-table--pre th{padding:3px 6px !important;line-height:1.22 !important}
 .doc-pre-inf .doc-table--pre td,.doc-pre-inf .doc-table--pre th{font-size:inherit !important}
+
+/* Evaluación Pre-básica: botones L / ML / PL / NE, ambos semestres lado a lado */
+.pre-ev-amb{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:0;z-index:2;background:#16285a;color:#fff;padding:8px 12px;border-radius:8px;margin:10px 0 4px}
+.pre-ev-bulk{display:flex;align-items:center;gap:4px;font-size:.8rem} .pre-ev-bulk small{opacity:.85;margin:0 2px 0 8px}
+.pre-ev-nuc{background:#fff7e3;font-weight:700;font-size:.85rem;padding:5px 12px;border-radius:6px;margin:6px 0 2px;color:#5b4a00}
+.pre-ev-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 16px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line,#e5e0d2)}
+.pre-ev-txt{font-size:.9rem;line-height:1.35} .pre-ev-sems{display:flex;gap:14px} .pre-ev-sems>div{display:flex;flex-direction:column;align-items:center;gap:2px} .pre-ev-sems small{font-size:.7rem;color:#5b6478;font-weight:700}
+.pre-pills{display:inline-flex;gap:4px} .pre-pill{position:relative;cursor:pointer} .pre-pill input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.pre-pill span,.pre-mini{display:inline-block;min-width:40px;text-align:center;padding:7px 6px;border-radius:9px;border:1.5px solid #cfd6e4;background:#fff;color:#5b6478;font-weight:700;font-size:.85rem;line-height:1}
+.pre-mini{min-width:30px;padding:5px 4px;font-size:.75rem;cursor:pointer}
+.pre-pill input:focus-visible+span{outline:3px solid #e3b341;outline-offset:1px}
+.pre-pill input:checked+span.pp-L{background:#1f7a4d;border-color:#1f7a4d;color:#fff}
+.pre-pill input:checked+span.pp-M{background:#e3b341;border-color:#b88a00;color:#3a2c00}
+.pre-pill input:checked+span.pp-P{background:#c0392b;border-color:#c0392b;color:#fff}
+.pre-pill input:checked+span.pp-N{background:#5b6478;border-color:#5b6478;color:#fff}
+.pre-mini.pp-L{color:#1f7a4d}.pre-mini.pp-M{color:#8a6d00}.pre-mini.pp-P{color:#b42318}.pre-mini.pp-N{color:#5b6478}
+@media (max-width:720px){.pre-ev-row{grid-template-columns:1fr}.pre-ev-sems{justify-content:flex-start}.pre-pill span{min-width:44px;padding:9px 6px}}
