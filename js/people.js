@@ -455,7 +455,7 @@ ${b.tagline}`.trim();
             ${canDel ? `<button class="icon-btn icon-btn--danger" aria-label="Eliminar notas ${esc(r.anio)}" title="Eliminar este registro" onclick="app.deleteGrades(${jsq(r.anio)})">${ico('trash-2')}</button>` : ''}</div></div>
           ${this.gradesTable(r)}
           <p class="note">${ico('info')}Curso en el informe: ${esc(r.curso || '-')}. Profesor(a) jefe: ${esc(r.profesorJefe || '-')}. ${r.asistencia ? `Días trabajados ${r.asistencia.trabajados ?? '-'}, inasistencias ${r.asistencia.inasistencias ?? '-'}.` : ''} Cargado el ${fmtDate(r.cargado)} por ${esc(r.cargadoPor || '')}.</p>
-        </section>`).join('') : empty('graduation-cap', 'Este estudiante no tiene notas registradas. Cárguelas desde el curso con "Cargar notas (PDF)".', 'pie'),
+        </section>`).join('') : empty('graduation-cap', this.preEsCurso && this.preEsCurso(this.courseNameOf(s)) ? 'Pre-básica no tiene notas. Vea la pestaña «Evaluación Pre-básica» de la ficha.' : 'Este estudiante no tiene notas registradas. Cárguelas desde el curso con "Cargar notas (PDF)".', 'pie'),
       onOk: () => { State.export.includeGrades = true; setTimeout(() => this.openExportModal('student_internal'), 50); }
     });
   },
