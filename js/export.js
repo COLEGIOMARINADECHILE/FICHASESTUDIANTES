@@ -457,6 +457,10 @@ Object.assign(app, {
     await Promise.all(Array.from(host.querySelectorAll('img')).map(img => (img.complete && img.naturalHeight) ? null : new Promise(res => { img.onload = img.onerror = res; setTimeout(res, 4000); })));
     try {
       if (word) { await this.exportWord(el('capture-area'), r.filename, size, landscape, [mv, mh]); return false; }
+      // Insignias del colegio y de la entidad sostenedora en el margen superior de TODAS las hojas (la primera ya las trae en su encabezado)
+      const aImagen = img => { try { const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0); return { d: c.toDataURL('image/png'), w: img.naturalWidth, h: img.naturalHeight }; } catch (e) { return null; } };
+      const insignias = [...host.querySelectorAll('.doc-header img')].filter(i => i.naturalWidth).map(aImagen).filter(Boolean);
+      const marcar = pdf => { if (!insignias.length) return; const n = pdf.getNumberOfPages(), W = pdf.internal.pageSize.getWidth(), hh = Math.min(9, mv - 3); for (let p = 2; p <= n; p++) { pdf.setPage(p); insignias.slice(0, 2).forEach((im, i) => { const w = hh * im.w / im.h; pdf.addImage(im.d, 'PNG', i === 0 ? mh : W - mh - w, 2, w, hh); }); pdf.setFontSize(8); pdf.setTextColor(90); pdf.text('COLEGIO MARINA DE CHILE', W / 2, 2 + hh / 2 + 1, { align: 'center' }); } };
       const base = {
         margin: [mv, mh, mv, mh], filename: r.filename, image: { type: 'jpeg', quality: 0.92 },
         html2canvas: { scale: this.pdfEscala(widthPx, el('capture-area')), useCORS: true, letterRendering: false, backgroundColor: cssVar('--doc-paper') || null, width: widthPx, windowWidth: widthPx, scrollX: 0, scrollY: 0, x: 0, y: 0 },
@@ -474,9 +478,9 @@ Object.assign(app, {
         const optDe = nodo => ({ ...base, image: { type: 'jpeg', quality: 0.8 }, html2canvas: { ...base.html2canvas, scale: Math.min(1.3, this.pdfEscala(widthPx, nodo)) } });
         let worker = html2pdf().set(optDe(partes[0])).from(partes[0]).toContainer().toCanvas().toPdf();
         for (let i = 1; i < partes.length; i++) worker = worker.get('pdf').then(pdf => { pdf.addPage(); }).set(optDe(partes[i])).from(partes[i]).toContainer().toCanvas().toPdf();
-        await worker.save();
+        await worker.get('pdf').then(marcar).save();
       } else {
-        await html2pdf().set(base).from(ca).save();
+        await html2pdf().set(base).from(ca).toPdf().get('pdf').then(marcar).save();
       }
       toast('Descarga completada');
     } catch (e) { console.error(e); toast('Error al generar el PDF', 'error'); }

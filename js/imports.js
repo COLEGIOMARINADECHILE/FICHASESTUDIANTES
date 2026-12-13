@@ -51,6 +51,24 @@ Object.assign(app, {
     return text;
   },
 
+  /** ¿Es la misma persona con otro RUN? Compara las palabras del nombre con los estudiantes que aún no calzaron por RUN. Devuelve uno solo si es claro. */
+  rutCandidatoPorNombre(nombre, usados = new Set()) {
+    const A = this.fmTokens ? this.fmTokens(nombre) : new Set(this.normalizarTexto(nombre).split(' ')); if (A.size < 2) return null;
+    const c = [];
+    (State.rawStudents || []).forEach(s => {
+      if (usados.has(String(s.id)) || s.status === 'blocked') return;
+      const B = this.fmTokens(s.name || ''); if (B.size < 2) return;
+      const comunes = [...A].filter(w => B.has(w)).length, score = comunes / Math.max(A.size, B.size);
+      if (score >= 0.75) c.push({ s, score });
+    });
+    c.sort((x, y) => y.score - x.score);
+    return c.length && (c.length === 1 || c[0].score > c[1].score) ? c[0].s : null;
+  },
+  attCambioRut(i, modo) {
+    const r = State.attendanceImport.registros[i]; if (!r || !r.cambioRut) return;
+    r.cambioRut.modo = modo; r.studentId = modo === 'mismo' ? r.cambioRut.id : null; this.renderAttendanceImport();
+  },
+
   // ---------------- INASISTENCIAS MENSUALES (EXCEL) ----------------
   openAttendanceImport() {
     const pick = () => { const inp = el('attendance-file-input'); inp.value = ''; inp.click(); };
@@ -91,7 +109,7 @@ Object.assign(app, {
       if (!Object.keys(colMes).length) return toast('No se encontraron columnas de meses en el Excel', 'error');
 
       const curso = ALL_COURSES.find(c => N(c) === N(cursoExcel)) || State.filterCourse || el('upload-course-select')?.value || '';
-      const registros = [];
+      const registros = [], mapaRut = this.fmEstudiantes ? this.fmEstudiantes() : new Map(), usados = new Set();
       for (let i = hIdx + 1; i < filas.length; i++) {
         const f = filas[i];
         const rut = this.limpiarRut(f[colRut]);
@@ -101,10 +119,16 @@ Object.assign(app, {
         MESES.forEach(m => { const v = colMes[m] !== undefined ? (parseInt(String(f[colMes[m]]).replace(',', '.')) || 0) : 0; meses[m] = v; suma += v; });
         const total = (colTotal >= 0 && String(f[colTotal]).trim() !== '') ? (parseInt(f[colTotal]) || 0) : suma;
         const nombre = this.nombreDesdeExcel(colNombre >= 0 ? f[colNombre] : '');
-        let est = State.rawStudents.find(x => this.limpiarRut(x.rut) === rut || String(x.id).toUpperCase() === rut);
-        if (!est && nombre) est = State.rawStudents.find(x => N(x.name) === N(nombre));
+        // Por RUN (actual o anterior); si no, queda pendiente para buscarlo por nombre
+        const est = State.rawStudents.find(x => this.limpiarRut(x.rut) === rut || String(x.id).toUpperCase() === rut) || (mapaRut.get(rut) || null);
+        if (est) usados.add(String(est.id));
         registros.push({ rut, rutOriginal: String(f[colRut]).trim(), nombre, meses, total, studentId: est ? String(est.id) : null });
       }
+      // Quienes no calzan por RUN: ¿es la misma persona con otro RUN? (se propone «mismo estudiante»; usted puede cambiarlo en la tabla)
+      registros.filter(r => !r.studentId && r.nombre).forEach(r => {
+        const c = this.rutCandidatoPorNombre(r.nombre, usados);
+        if (c) { usados.add(String(c.id)); r.studentId = String(c.id); r.cambioRut = { id: String(c.id), rutAnterior: c.rut || '', nombreActual: c.name, modo: 'mismo' }; }
+      });
       if (!registros.length) return toast('No se encontraron estudiantes en el Excel', 'error');
       State.attendanceImport = { archivo: file.name, cursoExcel, curso, origen: State.currentView === 'students' ? State.filterCourse : '', registros, opts: { crear: true, mover: true, retirar: false } };
       ui.modal({ title: `Revisar inasistencias: ${curso || 'curso sin identificar'}`, icon: 'file-spreadsheet', tone: 'obs', size: 'xl', okText: 'Guardar inasistencias', body: '<div id="attendance-import-content"></div>', onOk: () => this.confirmAttendanceImport() });
@@ -134,7 +158,7 @@ Object.assign(app, {
     const idsExcel = new Set(imp.registros.filter(r => r.studentId).map(r => r.studentId));
     const ausentes = destino ? State.rawStudents.filter(x => x.status !== 'blocked' && N(this.courseNameOf(x)) === N(destino) && !idsExcel.has(String(x.id))) : [];
     imp.ausentes = ausentes.map(x => String(x.id));
-    const tag = r => r.estado === 'nuevo' ? chip('Nuevo: se agregará', 'warn') : r.estado === 'otroCurso' ? chip(`En ${r.cursoActual || 'otro curso'}`, 'plan') : chip('Registrado', 'conv');
+    const tag = (r, i) => r.cambioRut ? `<div class="chips">${chip('Cambió de RUN', 'warn', 'refresh-cw')}</div><span class="cell-sub">Antes: ${esc(r.cambioRut.rutAnterior || 'sin RUN')} · ${esc(r.cambioRut.nombreActual)}</span><select class="input input--sm" aria-label="Qué hacer con el cambio de RUN" onchange="app.attCambioRut(${i}, this.value)"><option value="mismo" ${r.cambioRut.modo === 'mismo' ? 'selected' : ''}>Es el mismo: actualizar su RUN</option><option value="nuevo" ${r.cambioRut.modo === 'nuevo' ? 'selected' : ''}>Es otro: crear uno nuevo</option></select>` : r.estado === 'nuevo' ? chip('Nuevo: se agregará', 'warn') : r.estado === 'otroCurso' ? chip(`En ${r.cursoActual || 'otro curso'}`, 'plan') : chip('Registrado', 'conv');
     const opt = (id, k, n, tone, text, help) => `<label class="check check--card" data-tone="${tone}"><input type="checkbox" id="${id}" ${n === 0 ? 'disabled' : imp.opts[k] ? 'checked' : ''} onchange="State.attendanceImport.opts.${k}=this.checked"><span><strong>${text}</strong><span class="cell-sub">${help}</span></span></label>`;
 
     const excelCourse = ALL_COURSES.find(c => N(c) === N(imp.cursoExcel));
@@ -162,7 +186,7 @@ Object.assign(app, {
       <p class="muted small">Revise los datos antes de guardar. Se reemplazan las inasistencias anteriores de cada estudiante por las de este archivo. El porcentaje del Excel no se utiliza.</p>
       <div class="table-wrap"><table class="table table--dense">
         <thead><tr><th class="t-num">N°</th><th>Estudiante</th>${MESES.map(m => `<th class="t-num">${m}</th>`).join('')}<th class="t-num">Total</th><th>Estado</th><th>Control</th></tr></thead>
-        <tbody>${imp.registros.map((r, i) => `<tr><td class="t-num num">${i + 1}</td><td><span class="cell-title">${esc(r.nombre)}</span><span class="cell-sub num">${esc(r.rutOriginal)}</span></td>${MESES.map(m => `<td class="t-num num" data-level="${r.meses[m] >= 5 ? 'high' : r.meses[m] > 0 ? 'low' : 'none'}">${r.meses[m]}</td>`).join('')}<td class="t-num num"><strong>${r.total}</strong></td><td>${tag(r)}</td><td class="small">${this.ascCeldaHtml ? this.ascCeldaHtml(r, `(v => { State.attendanceImport.registros[${i}].omitir = v; })`) : ''}</td></tr>`).join('')}</tbody>
+        <tbody>${imp.registros.map((r, i) => `<tr><td class="t-num num">${i + 1}</td><td><span class="cell-title">${esc(r.nombre)}</span><span class="cell-sub num">${esc(r.rutOriginal)}</span></td>${MESES.map(m => `<td class="t-num num" data-level="${r.meses[m] >= 5 ? 'high' : r.meses[m] > 0 ? 'low' : 'none'}">${r.meses[m]}</td>`).join('')}<td class="t-num num"><strong>${r.total}</strong></td><td>${tag(r, i)}</td><td class="small">${this.ascCeldaHtml ? this.ascCeldaHtml(r, `(v => { State.attendanceImport.registros[${i}].omitir = v; })`) : ''}</td></tr>`).join('')}</tbody>
       </table></div>`;
     icons();
   },
@@ -174,11 +198,12 @@ Object.assign(app, {
     if (imp.registros.some(r => r.control && r.control.length) && !imp.revisado) { toast('Hay contradicciones: revíselas y marque «Revisé las contradicciones y confirmo guardar»', 'error'); return false; }
     const hoy = today();
     const ops = [];
-    let actualizados = 0, creados = 0, movidos = 0, retirados = 0, omitidos = 0;
+    let actualizados = 0, creados = 0, movidos = 0, retirados = 0, omitidos = 0, cambiosRut = 0;
     imp.registros.forEach(r => {
       if (r.omitir) { omitidos++; return; }
       const datos = { inasistencias: r.total, inasistenciasMensuales: r.meses, inasistenciasActualizadas: hoy, inasistenciasFuente: imp.archivo };
       if (r.studentId) {
+        if (r.cambioRut && r.cambioRut.modo === 'mismo') { const est0 = State.rawStudents.find(x => sameId(x.id, r.studentId)); if (est0) { Object.assign(datos, this.fmCambiosRut({ rut: r.rutOriginal }, est0)); cambiosRut++; } }
         if (imp.opts.mover && r.estado === 'otroCurso') { Object.assign(datos, { curso, courseId: curso, status: 'active' }); movidos++; }
         ops.push({ col: 'students', id: r.studentId, data: datos, merge: true });
         actualizados++;
@@ -193,6 +218,7 @@ Object.assign(app, {
     if (creados) partes.push(`Agregados: ${creados}`);
     if (movidos) partes.push(`Cambiados de curso: ${movidos}`);
     if (retirados) partes.push(`Retirados: ${retirados}`);
+    if (cambiosRut) partes.push(`RUN actualizado (el anterior quedó guardado): ${cambiosRut}`);
     if (omitidos) partes.push(`Omitidos: ${omitidos}`);
     notice({ type: 'success', title: 'Nómina e inasistencias guardadas', items: partes });
     State.attendanceImport = null;
@@ -237,19 +263,33 @@ Object.assign(app, {
       if (nm && nm[1].trim().length > 3) { const clean = this.limpiarRut(rut); if (!found.has(clean)) found.set(clean, { rut, name: nm[1].trim(), clean }); }
     }
     if (!found.size) return toast('No se encontraron estudiantes en el formato esperado', 'error');
-    const ops = [];
-    let added = 0, updated = 0;
-    found.forEach(st => {
-      const ex = State.rawStudents.find(x => x.rut && this.limpiarRut(x.rut) === st.clean);
-      if (!ex) { ops.push({ col: 'students', id: st.clean, data: { id: st.clean, rut: st.rut, name: st.name, curso: course, courseId: course, status: 'active' } }); added++; return; }
-      const up = {};
-      if (ex.curso !== course || ex.courseId !== course) Object.assign(up, { curso: course, courseId: course });
-      if (this.clean(ex.name) !== st.name) up.name = st.name;
-      if (Object.keys(up).length) { ops.push({ col: 'students', id: String(ex.id), data: up, merge: true }); updated++; }
-    });
-    await DB.batch(ops);
-    notice({ type: 'success', title: 'Carga de estudiantes finalizada', items: [`Estudiantes nuevos: ${added}`, `Estudiantes actualizados: ${updated}`] });
-    this.renderAdmin();
+    // 1) Por RUN (actual o anterior). 2) Los que no calzan: ¿misma persona con otro RUN?
+    const mapa = this.fmEstudiantes ? this.fmEstudiantes() : new Map(), usados = new Set(), lista = [...found.values()];
+    lista.forEach(st => { st.ex = State.rawStudents.find(x => x.rut && this.limpiarRut(x.rut) === st.clean) || mapa.get(st.clean) || null; if (st.ex) usados.add(String(st.ex.id)); });
+    const dudosos = [];
+    lista.filter(st => !st.ex).forEach(st => { const c = this.rutCandidatoPorNombre(st.name, usados); if (c) { usados.add(String(c.id)); st.cambio = c; dudosos.push(st); } });
+    const aplicar = async () => {
+      const ops = []; let added = 0, updated = 0, rutAct = 0;
+      lista.forEach(st => {
+        const ex = st.ex || (st.cambio && st.modo !== 'nuevo' ? st.cambio : null);
+        if (!ex) { ops.push({ col: 'students', id: st.clean, data: { id: st.clean, rut: st.rut, name: st.name, curso: course, courseId: course, status: 'active' } }); added++; return; }
+        const up = {};
+        if (st.cambio && st.modo !== 'nuevo') { Object.assign(up, this.fmCambiosRut ? this.fmCambiosRut({ rut: st.rut }, ex) : { rut: st.rut }); rutAct++; }
+        if (ex.curso !== course || ex.courseId !== course) Object.assign(up, { curso: course, courseId: course });
+        if (this.clean(ex.name) !== st.name) up.name = st.name;
+        if (Object.keys(up).length) { ops.push({ col: 'students', id: String(ex.id), data: up, merge: true }); updated++; }
+      });
+      await DB.batch(ops);
+      notice({ type: 'success', title: 'Carga de estudiantes finalizada', items: [`Estudiantes nuevos: ${added}`, `Estudiantes actualizados: ${updated}`, ...(rutAct ? [`RUN actualizado (el anterior quedó guardado): ${rutAct}`] : [])] });
+      this.renderAdmin();
+    };
+    if (!dudosos.length) return aplicar();
+    State.rutDudosos = { dudosos, aplicar };
+    ui.modal({ title: 'Estudiantes que parecen haber cambiado de RUN', icon: 'refresh-cw', tone: 'warn', size: 'lg', okText: 'Continuar', cancelText: 'Cancelar carga',
+      body: `<div class="stack"><p class="modal__msg">Estos estudiantes del archivo <strong>no coinciden por RUN</strong>, pero su nombre es igual o casi igual al de un estudiante que ya está en la plataforma. Elija qué hacer con cada uno. Si es la misma persona, se conserva todo su historial y su RUN anterior queda guardado.</p>
+        <div class="table-wrap"><table class="table table--dense"><thead><tr><th>En el archivo</th><th>Ya está en la plataforma</th><th>¿Qué hacer?</th></tr></thead><tbody>${dudosos.map((st, i) => `<tr><td><strong>${esc(st.name)}</strong><span class="cell-sub num">${esc(st.rut)}</span></td><td><strong>${esc(this.clean(st.cambio.name))}</strong><span class="cell-sub num">${esc(st.cambio.rut || 'sin RUN')} · ${esc(this.courseNameOf(st.cambio))}</span></td>
+          <td><select class="input input--sm" onchange="State.rutDudosos.dudosos[${i}].modo=this.value"><option value="mismo">Es el mismo: actualizar su RUN</option><option value="nuevo">Es otro estudiante: crear uno nuevo</option></select></td></tr>`).join('')}</tbody></table></div></div>`,
+      onOk: () => { const x = State.rutDudosos; State.rutDudosos = null; if (x) setTimeout(() => x.aplicar().catch(e => notice({ type: 'error', title: 'No se pudo guardar', msg: e.message })), 50); } });
   },
 
   // ---------------- NOTAS DESDE PDF ("Informe de Calificaciones", uno o varios estudiantes) ----------------

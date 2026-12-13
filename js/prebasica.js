@@ -323,46 +323,59 @@ Object.assign(app.REPORTS, {
     },
     renderEvaluacionPre() {
       const body = el('evp-body'); if (!body) return;
-      const f = State.evp = State.evp || { curso: '', anio: String(this.conAnio()), sem: 's1' };
+      const f = State.evp = State.evp || { curso: '', anio: String(this.conAnio()) };
       let cursos = this.preCursos(); const mis = this.myCourses ? this.myCourses() : null; if (mis && cursos.some(c => mis.includes(c))) cursos = cursos.filter(c => mis.includes(c));
       if (!cursos.includes(f.curso)) f.curso = cursos[0] || '';
       const puede = this.preEvalua(), est = State.rawStudents.filter(s => s.status !== 'blocked' && this.courseNameOf(s) === f.curso).sort((a, b) => String(a.name).localeCompare(String(b.name), 'es'));
-      const cat = f.curso ? this.preCatalogoPara(this.preNtDe(f.curso), f.anio, f.sem) : '', nItems = cat ? this.preCatalogos()[cat].length : 0;
-      const filas = est.map((s, i) => { const d = this.preDatos(s, f.anio), e = d.sems[f.sem], r = e ? this.preResumen(e.items) : null, ev = e ? e.items.filter(x => x.v !== 'N') : [], pl = ev.length ? Math.round(ev.filter(x => x.v === 'L').length / ev.length * 100) : 0, hayAlguno = Object.keys(d.sems).length > 0;
-        return `<tr><td class="num">${i + 1}</td><td><strong>${esc(this.formatStudentName(s.name))}</strong></td><td>${e ? `${chip(`Evaluado · ${pl} % logrado`, 'conv', 'check')} <span class="muted small">${ev.length} de ${e.items.length} objetivos</span>${e.manual ? ' <span class="muted small">(ingresado a mano)</span>' : ''}` : chip('Sin evaluar', 'warn')}</td>
-          <td class="t-actions">${puede && cat ? `<button type="button" class="btn btn--sm btn--primary" onclick="app.preEvaluar(${jsq(s.id)})">${ico('pencil')}${e ? 'Editar' : 'Evaluar'}</button> ` : ''}${hayAlguno ? `<button type="button" class="btn btn--sm" onclick="app.prePrint(${jsq(s.id)}, ${jsq(f.anio)})">${ico('printer')}Informe</button> ` : ''}<button type="button" class="btn btn--sm btn--ghost" onclick="app.openStudent(${jsq(s.id)})">Ficha</button></td></tr>`; }).join('');
-      body.innerHTML = `<header class="page__head"><div><h1>Evaluación Pre-básica</h1><p class="lede">Ingrese la evaluación de cada estudiante de Pre-Kínder y Kínder (L, ML, PL o NE), o súbala desde Excel. Luego imprima el informe para la familia.</p></div></header>
+      const cat = f.curso ? this.preCatalogoPara(this.preNtDe(f.curso), f.anio, 's1') : '', nItems = cat ? this.preCatalogos()[cat].length : 0;
+      const estado = e => { if (!e) return chip('Sin evaluar', 'warn'); const ev = e.items.filter(x => x.v !== 'N'), pl = ev.length ? Math.round(ev.filter(x => x.v === 'L').length / ev.length * 100) : 0; return `${chip(`${pl} % logrado`, 'conv', 'check')}<span class="cell-sub">${ev.length} de ${e.items.length} objetivos</span>`; };
+      const filas = est.map((s, i) => { const d = this.preDatos(s, f.anio), hayAlguno = Object.keys(d.sems).length > 0;
+        return `<tr><td class="num">${i + 1}</td><td><strong>${esc(this.formatStudentName(s.name))}</strong></td><td>${estado(d.sems.s1)}</td><td>${estado(d.sems.s2)}</td>
+          <td class="t-actions">${puede && cat ? `<button type="button" class="btn btn--sm btn--primary" onclick="app.preEvaluar(${jsq(s.id)})">${ico('pencil')}${hayAlguno ? 'Editar' : 'Evaluar'}</button> ` : ''}${hayAlguno ? `<button type="button" class="btn btn--sm" onclick="app.prePrint(${jsq(s.id)}, ${jsq(f.anio)})">${ico('printer')}Informe</button> ` : ''}<button type="button" class="btn btn--sm btn--ghost" onclick="app.openStudent(${jsq(s.id)})">Ficha</button></td></tr>`; }).join('');
+      body.innerHTML = `<header class="page__head"><div><h1>Evaluación Pre-básica</h1><p class="lede">Evalúe a cada estudiante de Pre-Kínder y Kínder tocando una opción (L, ML, PL o NE), con los dos semestres en la misma pantalla. También puede subir el Excel. Luego imprima el informe para la familia.</p></div></header>
         <section class="panel"><div class="filters">
           ${fieldHtml('Curso', `<select class="input" onchange="State.evp.curso=this.value; app.renderEvaluacionPre()">${cursos.length ? options(cursos, f.curso) : '<option value="">No hay cursos de Pre-básica</option>'}</select>`)}
-          ${fieldHtml('Año', `<input class="input" type="number" min="2020" max="2100" value="${esc(f.anio)}" onchange="State.evp.anio=this.value; app.renderEvaluacionPre()">`)}
-          ${fieldHtml('Semestre', `<select class="input" onchange="State.evp.sem=this.value; app.renderEvaluacionPre()">${options([['s1', 'Primer semestre'], ['s2', 'Segundo semestre']], f.sem)}</select>`)}</div>
+          ${fieldHtml('Año', `<input class="input" type="number" min="2020" max="2100" value="${esc(f.anio)}" onchange="State.evp.anio=this.value; app.renderEvaluacionPre()">`)}</div>
           <div class="row-actions">${this.prePuede() ? `<button type="button" class="btn" onclick="app.preAbrirCarga()">${ico('upload')}Subir evaluaciones (Excel)</button>` : ''}<button type="button" class="btn" onclick="app.preInformesCurso(${jsq(f.curso)})">${ico('printer')}Imprimir o descargar informes del curso</button></div></section>
-        <section class="panel"><div class="panel__head"><h2>${ico('baby')}${esc(f.curso || 'Sin curso')} · ${f.sem === 's1' ? 'Primer' : 'Segundo'} semestre ${esc(f.anio)}</h2></div>
-          ${f.curso && !cat ? `<p class="note" data-tone="warn">${ico('alert-triangle')}<span>Aún no hay una lista de objetivos para ${this.preNtDe(f.curso) === 'NT1' ? 'Pre-Kínder' : 'Kínder'}. Suba una vez el Excel de evaluación (aunque tenga pocos estudiantes) y desde ahí las docentes podrán ingresar las evaluaciones directamente.</span></p>` : (puede ? `<p class="muted small">Se evalúan ${nItems} objetivos de aprendizaje. Pulse «Evaluar» en cada estudiante.</p>` : `<p class="muted small">Su perfil permite ver las evaluaciones, no ingresarlas.</p>`)}
-          <div class="table-wrap"><table class="table"><thead><tr><th>N°</th><th>Estudiante</th><th>Evaluación del semestre</th><th class="t-actions"></th></tr></thead><tbody>${filas || `<tr><td colspan="4">${empty('baby', 'No hay estudiantes en este curso.')}</td></tr>`}</tbody></table></div></section>`;
+        <section class="panel"><div class="panel__head"><h2>${ico('baby')}${esc(f.curso || 'Sin curso')} · ${esc(f.anio)}</h2></div>
+          ${f.curso && !cat ? `<p class="note" data-tone="warn">${ico('alert-triangle')}<span>Aún no hay una lista de objetivos para ${this.preNtDe(f.curso) === 'NT1' ? 'Pre-Kínder' : 'Kínder'}. Suba una vez el Excel de evaluación (aunque tenga pocos estudiantes) y desde ahí las docentes podrán ingresar las evaluaciones directamente.</span></p>` : (puede ? `<p class="muted small">Se evalúan ${nItems} objetivos de aprendizaje. Pulse «Evaluar» en cada estudiante: verá el 1° y el 2° semestre juntos.</p>` : `<p class="muted small">Su perfil permite ver las evaluaciones, no ingresarlas.</p>`)}
+          <div class="table-wrap"><table class="table"><thead><tr><th>N°</th><th>Estudiante</th><th>1° semestre</th><th>2° semestre</th><th class="t-actions"></th></tr></thead><tbody>${filas || `<tr><td colspan="5">${empty('baby', 'No hay estudiantes en este curso.')}</td></tr>`}</tbody></table></div></section>`;
       icons();
     },
+    /** Ventana de evaluación: cada objetivo con botones L / ML / PL / NE, el 1° y el 2° semestre lado a lado. */
     preEvaluar(sid) {
       const s = this.getStudent(sid) || State.rawStudents.find(x => sameId(x.id, sid)), f = State.evp; if (!s || !f) return;
-      const prev = ((s.evaluacionPre || {})[f.anio] || {})[f.sem], cats = this.preCatalogos(), key = prev && cats[prev.cat] ? prev.cat : this.preCatalogoPara(this.preNtDe(f.curso), f.anio, f.sem); if (!key) return toast('No hay lista de objetivos: suba primero un Excel', 'error');
-      const items = cats[key], val = i => (prev && cats[prev.cat] ? prev.p[i] : '') || 'N';
-      State.pev = { sid: String(s.id), key, n: items.length };
+      const cats = this.preCatalogos(), ev = (s.evaluacionPre || {})[f.anio] || {};
+      const key = [ev.s2, ev.s1].map(e => e && cats[e.cat] ? e.cat : '').find(Boolean) || this.preCatalogoPara(this.preNtDe(f.curso), f.anio, 's2'); if (!key) return toast('No hay lista de objetivos: suba primero un Excel', 'error');
+      const items = cats[key], sig = x => `${x.a}|${x.n}|${x.o}`;
+      // Valores ya guardados de cada semestre, alineados con esta lista de objetivos (aunque el semestre se haya cargado con otra lista)
+      const previo = k => { const e = ev[k], c = e && cats[e.cat]; if (!c) return null; const m = new Map(c.map((x, i) => [sig(x), e.p[i] || 'N'])); return items.map(x => m.get(sig(x)) || 'N'); };
+      const v1 = previo('s1'), v2 = previo('s2');
+      State.pev = { sid: String(s.id), key, n: items.length, existia: { s1: !!ev.s1, s2: !!ev.s2 } };
+      const pills = (sem, i, val) => `<span class="pre-pills" role="radiogroup" aria-label="${sem === 's1' ? '1° semestre' : '2° semestre'}">${['L', 'M', 'P', 'N'].map(k => `<label class="pre-pill"><input type="radio" name="pe-${sem}-${i}" value="${k}" ${val === k ? 'checked' : ''}><span class="pp-${k}" title="${PRE_NIV[k][0]}">${PRE_SIG[k]}</span></label>`).join('')}</span>`;
       let amb = '', nuc = '';
       const filas = items.map((x, i) => { let h = '';
-        if (x.a !== amb) { amb = x.a; nuc = ''; h += `<tr class="pre-ev-amb"><th colspan="3"><span>${esc(x.a)}</span><span class="pre-ev-bulk">Todos: ${['L', 'M', 'P', 'N'].map(k => `<button type="button" class="btn btn--sm btn--ghost" onclick="app.preEvTodos(${jsq(x.a)}, '${k}')">${PRE_SIG[k] || 'NE'}</button>`).join('')}</span></th></tr>`; }
-        if (x.n !== nuc) { nuc = x.n; h += `<tr><td colspan="3" class="small" style="background:#fff7e3"><strong>${esc(x.n)}</strong></td></tr>`; }
-        return h + `<tr><td class="small" style="width:11%"><strong>${esc(x.o)}</strong></td><td class="small">${esc(x.i)}</td><td style="width:92px"><select class="input input--sm" data-pe="${i}" data-a="${esc(x.a)}">${['L', 'M', 'P', 'N'].map(k => `<option value="${k}" ${val(i) === k ? 'selected' : ''}>${PRE_SIG[k] || 'NE'}</option>`).join('')}</select></td></tr>`; }).join('');
+        if (x.a !== amb) { amb = x.a; nuc = ''; h += `<div class="pre-ev-amb"><strong>${esc(x.a)}</strong><span class="pre-ev-bulk"><small>1° sem.:</small>${['L', 'M', 'P', 'N'].map(k => `<button type="button" class="pre-mini pp-${k}" onclick="app.preEvTodos(${jsq(x.a)}, 's1', '${k}')" title="Marcar todo el ámbito en 1° semestre">${PRE_SIG[k]}</button>`).join('')}<small>2° sem.:</small>${['L', 'M', 'P', 'N'].map(k => `<button type="button" class="pre-mini pp-${k}" onclick="app.preEvTodos(${jsq(x.a)}, 's2', '${k}')" title="Marcar todo el ámbito en 2° semestre">${PRE_SIG[k]}</button>`).join('')}</span></div>`; }
+        if (x.n !== nuc) { nuc = x.n; h += `<div class="pre-ev-nuc">${esc(x.n)}</div>`; }
+        return h + `<div class="pre-ev-row" data-a="${esc(x.a)}" data-i="${i}"><div class="pre-ev-txt"><strong>${esc(x.o)}</strong> ${esc(x.i)}</div><div class="pre-ev-sems"><div><small>1° sem.</small>${pills('s1', i, v1 ? v1[i] : 'N')}</div><div><small>2° sem.</small>${pills('s2', i, v2 ? v2[i] : 'N')}</div></div></div>`; }).join('');
       ui.modal({ title: `Evaluar a ${this.formatStudentName(s.name)}`, icon: 'pencil', tone: 'conv', size: 'xl', okText: 'Guardar evaluación',
-        body: `<div class="stack"><p class="modal__msg">${esc(f.curso)} · ${f.sem === 's1' ? 'Primer' : 'Segundo'} semestre ${esc(f.anio)}. <strong>L</strong> = Logrado · <strong>ML</strong> = Medianamente logrado · <strong>PL</strong> = Por lograr · <strong>NE</strong> = No evaluado.</p><div class="table-wrap" style="max-height:62vh;overflow:auto"><table class="table table--dense"><tbody>${filas}</tbody></table></div></div>`,
+        body: `<div class="stack"><p class="modal__msg">${esc(f.curso)} · año ${esc(f.anio)}. Toque una opción por objetivo y semestre: <strong>L</strong> Logrado · <strong>ML</strong> Medianamente logrado · <strong>PL</strong> Por lograr · <strong>NE</strong> No evaluado. Un semestre que deje todo en NE no se guarda.</p>
+          <div class="row-actions"><button type="button" class="btn btn--sm" onclick="app.preEvCopiar()">${ico('copy')}Copiar el 1° semestre al 2°</button></div>
+          <div class="pre-ev" style="max-height:60vh;overflow:auto">${filas}</div></div>`,
         onOk: () => this.preEvGuardar() });
     },
-    preEvTodos(amb, k) { document.querySelectorAll('select[data-pe]').forEach(sel => { if (sel.dataset.a === amb) sel.value = k; }); },
+    preEvTodos(amb, sem, k) { document.querySelectorAll('.pre-ev-row').forEach(r => { if (r.dataset.a === amb) { const inp = r.querySelector(`input[name="pe-${sem}-${r.dataset.i}"][value="${k}"]`); if (inp) inp.checked = true; } }); },
+    preEvCopiar() { document.querySelectorAll('.pre-ev-row').forEach(r => { const v = (r.querySelector(`input[name="pe-s1-${r.dataset.i}"]:checked`) || {}).value; if (v) { const t = r.querySelector(`input[name="pe-s2-${r.dataset.i}"][value="${v}"]`); if (t) t.checked = true; } }); toast('Copiado: revise y ajuste el 2° semestre'); },
     async preEvGuardar() {
-      const { sid, key, n } = State.pev || {}, f = State.evp, s = State.rawStudents.find(x => sameId(x.id, sid)); if (!s) return;
-      const sels = [...document.querySelectorAll('select[data-pe]')], p = Array.from({ length: n }, (_, i) => (sels.find(x => +x.dataset.pe === i) || {}).value || 'N').join('');
-      const base = JSON.parse(JSON.stringify(s.evaluacionPre || {})); base[f.anio] = base[f.anio] || {};
-      const ant = base[f.anio][f.sem] || {}, otro = base[f.anio][f.sem === 's1' ? 's2' : 's1'] || {};
-      base[f.anio][f.sem] = { ...ant, cat: key, p, nt: this.preNtDe(f.curso), curso: f.curso, educadora: ant.educadora || otro.educadora || State.currentUser.name, manual: true, fecha: today(), por: State.currentUser.name };
+      const { sid, key, n, existia } = State.pev || {}, f = State.evp, s = State.rawStudents.find(x => sameId(x.id, sid)); if (!s) return;
+      const leer = sem => Array.from({ length: n }, (_, i) => (document.querySelector(`input[name="pe-${sem}-${i}"]:checked`) || {}).value || 'N').join('');
+      const base = JSON.parse(JSON.stringify(s.evaluacionPre || {})); base[f.anio] = base[f.anio] || {}; let guardados = 0;
+      ['s1', 's2'].forEach(sem => {
+        const p = leer(sem); if (!/[LMP]/.test(p) && !existia[sem]) return; // semestre sin ninguna evaluación: no se crea
+        const ant = base[f.anio][sem] || {}, otro = base[f.anio][sem === 's1' ? 's2' : 's1'] || {};
+        base[f.anio][sem] = { ...ant, cat: key, p, nt: this.preNtDe(f.curso), curso: f.curso, educadora: ant.educadora || otro.educadora || State.currentUser.name, manual: true, fecha: today(), por: State.currentUser.name }; guardados++;
+      });
+      if (!guardados) { toast('No hay ninguna evaluación marcada', 'error'); return false; }
       const done = ui.busy('Guardando evaluación', '');
       try { await DB.patch('students', String(sid), { evaluacionPre: base }); toast('Evaluación guardada'); }
       catch (e) { done(); notice({ type: 'error', title: 'No se guardó', msg: e.message }); return false; }
