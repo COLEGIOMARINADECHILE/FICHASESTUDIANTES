@@ -19,6 +19,25 @@ const SEG_CAMPOS = ['estab', 'ciudad', 'comuna', 'curso', 'horario', 'fechaReg',
 const SEG_COMUNAS = ['CONCEPCIÓN', 'CHIGUAYANTE', 'CORONEL', 'FLORIDA', 'HUALPÉN', 'HUALQUI', 'LOTA', 'PENCO', 'SAN PEDRO DE LA PAZ', 'SANTA JUANA', 'TALCAHUANO', 'TOMÉ']; // provincia de Concepción
 const SEG_DIAS =['DOMINGO', 'LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO'];
 
+const SEG_CSS = `
+      @page{size:letter portrait;margin:0} *{box-sizing:border-box} html,body{margin:0;padding:0;background:#fff} body{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:8.6pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      .sg-hoja{width:215.9mm;height:278mm;padding:10mm 14mm 6mm;overflow:hidden;page-break-after:avoid;page-break-inside:avoid}
+      .sg-cab{display:flex;align-items:flex-start;gap:10px;margin-bottom:3px} .sg-logo{height:21mm;width:auto} .sg-tit{flex:1;text-align:center;font-weight:700;font-size:11.5pt;align-self:flex-end;padding-bottom:3px} .sg-nro{font-weight:700;font-size:10pt;align-self:flex-start;text-align:right} .sg-cs--n i{width:5mm;height:6mm}
+      .sg-fila{display:flex;gap:10px;align-items:flex-end;margin-top:6px} .sg-ar{justify-content:space-between;align-items:flex-start;margin-top:2px} .sg-sec{font-size:9pt}
+      .sg-tipo{font-weight:700;font-size:8pt;text-align:left;white-space:nowrap;line-height:1.3;display:flex;gap:6px;align-items:flex-end} .sg-tipo .sg-cs{margin-left:4px}
+      .sg-f{display:block;min-width:0} .sg-v{border-bottom:1px solid #000;min-height:5.2mm;padding:0 2px 1px;font-size:9.5pt;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:clip} .sg-l{font-size:7pt;font-weight:700;text-align:center;margin-top:1px}
+      .sg-cs{display:inline-flex;vertical-align:bottom} .sg-cs i{display:inline-block;width:4.4mm;height:5.2mm;border:1px solid #000;margin-right:-1px;text-align:center;font-style:normal;font-weight:700;font-size:9pt;line-height:5mm}
+      .sg-sec2{font-weight:700;margin-top:7px} .sg-sec3{font-weight:700;margin-top:9px;font-size:9pt} .sg-sec3 span{font-weight:700;font-size:8.4pt}
+      .sg-l2{font-size:7.4pt;font-weight:700} .sg-ar2{align-items:stretch;margin-top:4px} .sg-hora{flex:1.2} .sg-test{flex:1;border:2px solid #000;border-radius:2px;padding:3px 8px;font-size:8.4pt;display:flex;align-items:center;justify-content:center;min-height:7mm;box-shadow:2px 2px 0 #333}
+      .sg-ar3{align-items:flex-start;margin-top:4px} .sg-dias{flex:.55;font-size:7.2pt} .sg-tacc{flex:.7;font-size:7.4pt} .sg-dsem{display:flex;gap:6px;align-items:flex-start;font-weight:700;font-size:7.2pt;line-height:1.35;white-space:nowrap} .sg-dsem .sg-cs i{height:8mm;width:8mm;margin-top:2px}
+      .sg-tst{flex:2.2} .sg-tst .sg-fila{margin-top:10px}
+      .sg-circ-w{display:flex;gap:10px;margin-top:2px;align-items:stretch} .sg-circ{flex:1.5;min-height:21mm;white-space:pre-wrap;line-height:7mm;font-size:9pt;font-weight:600;background:repeating-linear-gradient(transparent 0 6.2mm,#000 6.2mm 6.5mm);padding:0 3px}
+      .sg-timbre{flex:1;position:relative;min-height:21mm;display:flex;align-items:flex-end;justify-content:center} .sg-tl{border-top:1px solid #000;width:90%;text-align:center;font-size:7.4pt;font-weight:700;padding-top:2px}
+      .sg-d{display:flex;margin-top:10px;border:2px solid #000} .sg-dv{writing-mode:vertical-rl;transform:rotate(180deg);font-size:6.6pt;font-weight:700;letter-spacing:.6px;text-align:center;border-left:1px solid #000;padding:1px 2px} .sg-dc{flex:1;padding:4px 8px 6px}
+      .sg-dh{justify-content:space-between;align-items:flex-start;margin-top:0} .sg-dh span{font-size:7.4pt;font-weight:700;text-align:right} .sg-dc>.sg-f{margin-top:7px} .sg-ar4{margin-top:8px;align-items:flex-end}
+      .sg-hosp{font-size:7pt;font-weight:700;text-align:left;white-space:nowrap;line-height:1.4} .sg-leg{flex:1;font-size:7pt;font-weight:700;line-height:1.35;white-space:nowrap}
+      `;
+
 Object.assign(app, {
   // ---------------- DATOS DE LA DECLARACIÓN ----------------
   segDefaults(s, n) {
@@ -88,24 +107,7 @@ Object.assign(app, {
   },
   segImprimir(v) {
     const w = window.open('', '_blank'); if (!w) return toast('El navegador bloqueó la ventana. Permita ventanas emergentes para imprimir.', 'error');
-    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Declaración individual de accidente escolar</title><style>
-      @page{size:letter portrait;margin:0} *{box-sizing:border-box} html,body{margin:0;padding:0;background:#fff} body{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:8.6pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-      .sg-hoja{width:215.9mm;height:278mm;padding:10mm 14mm 6mm;overflow:hidden;page-break-after:avoid;page-break-inside:avoid}
-      .sg-cab{display:flex;align-items:flex-start;gap:10px;margin-bottom:3px} .sg-logo{height:21mm;width:auto} .sg-tit{flex:1;text-align:center;font-weight:700;font-size:11.5pt;align-self:flex-end;padding-bottom:3px} .sg-nro{font-weight:700;font-size:10pt;align-self:flex-start;text-align:right} .sg-cs--n i{width:5mm;height:6mm}
-      .sg-fila{display:flex;gap:10px;align-items:flex-end;margin-top:6px} .sg-ar{justify-content:space-between;align-items:flex-start;margin-top:2px} .sg-sec{font-size:9pt}
-      .sg-tipo{font-weight:700;font-size:8pt;text-align:left;white-space:nowrap;line-height:1.3;display:flex;gap:6px;align-items:flex-end} .sg-tipo .sg-cs{margin-left:4px}
-      .sg-f{display:block;min-width:0} .sg-v{border-bottom:1px solid #000;min-height:5.2mm;padding:0 2px 1px;font-size:9.5pt;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:clip} .sg-l{font-size:7pt;font-weight:700;text-align:center;margin-top:1px}
-      .sg-cs{display:inline-flex;vertical-align:bottom} .sg-cs i{display:inline-block;width:4.4mm;height:5.2mm;border:1px solid #000;margin-right:-1px;text-align:center;font-style:normal;font-weight:700;font-size:9pt;line-height:5mm}
-      .sg-sec2{font-weight:700;margin-top:7px} .sg-sec3{font-weight:700;margin-top:9px;font-size:9pt} .sg-sec3 span{font-weight:700;font-size:8.4pt}
-      .sg-l2{font-size:7.4pt;font-weight:700} .sg-ar2{align-items:stretch;margin-top:4px} .sg-hora{flex:1.2} .sg-test{flex:1;border:2px solid #000;border-radius:2px;padding:3px 8px;font-size:8.4pt;display:flex;align-items:center;justify-content:center;min-height:7mm;box-shadow:2px 2px 0 #333}
-      .sg-ar3{align-items:flex-start;margin-top:4px} .sg-dias{flex:.55;font-size:7.2pt} .sg-tacc{flex:.7;font-size:7.4pt} .sg-dsem{display:flex;gap:6px;align-items:flex-start;font-weight:700;font-size:7.2pt;line-height:1.35;white-space:nowrap} .sg-dsem .sg-cs i{height:8mm;width:8mm;margin-top:2px}
-      .sg-tst{flex:2.2} .sg-tst .sg-fila{margin-top:10px}
-      .sg-circ-w{display:flex;gap:10px;margin-top:2px;align-items:stretch} .sg-circ{flex:1.5;min-height:21mm;white-space:pre-wrap;line-height:7mm;font-size:9pt;font-weight:600;background:repeating-linear-gradient(transparent 0 6.2mm,#000 6.2mm 6.5mm);padding:0 3px}
-      .sg-timbre{flex:1;position:relative;min-height:21mm;display:flex;align-items:flex-end;justify-content:center} .sg-tl{border-top:1px solid #000;width:90%;text-align:center;font-size:7.4pt;font-weight:700;padding-top:2px}
-      .sg-d{display:flex;margin-top:10px;border:2px solid #000} .sg-dv{writing-mode:vertical-rl;transform:rotate(180deg);font-size:6.6pt;font-weight:700;letter-spacing:.6px;text-align:center;border-left:1px solid #000;padding:1px 2px} .sg-dc{flex:1;padding:4px 8px 6px}
-      .sg-dh{justify-content:space-between;align-items:flex-start;margin-top:0} .sg-dh span{font-size:7.4pt;font-weight:700;text-align:right} .sg-dc>.sg-f{margin-top:7px} .sg-ar4{margin-top:8px;align-items:flex-end}
-      .sg-hosp{font-size:7pt;font-weight:700;text-align:left;white-space:nowrap;line-height:1.4} .sg-leg{flex:1;font-size:7pt;font-weight:700;line-height:1.35;white-space:nowrap}
-      </style></head><body>${this.segHoja(v)}<script>window.onload=()=>setTimeout(()=>window.print(),500)<\/script></body></html>`);
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Declaración individual de accidente escolar</title><style>${SEG_CSS}</style></head><body>${this.segHoja(v)}<script>window.onload=()=>setTimeout(()=>window.print(),500)<\/script></body></html>`);
     w.document.close();
   },
   segEnBlanco() { this.segImprimir({}); },
@@ -114,7 +116,7 @@ Object.assign(app, {
   segLinea(n) {
     const a = n.accidente; if (!a) return '';
     const est = a.seguro === 'si' ? chip('Seguro escolar activado', 'conv', 'shield-check') : a.seguro === 'no' ? chip('Seguro no activado', 'neutral', 'shield-off') : chip('Seguro: por definir', 'warn', 'shield-question');
-    return `<div class="seg-linea">${est}${a.archivo?.url ? ` <a class="btn btn--sm" href="${esc(a.archivo.url)}" target="_blank" rel="noopener">${ico('file-text')}Declaración escaneada</a>` : ''}<button class="btn btn--sm" onclick="app.segAbrir(${jsq(n.studentId)}, ${jsq(n.id)})">${ico('edit-3')}Declaración y seguro</button></div>`;
+    return `<div class="seg-linea">${est}<button class="btn btn--sm" onclick="app.segVer(${jsq(n.studentId)}, ${jsq(n.id)})">${ico('eye')}Ver declaración digital</button>${a.archivo?.url ? ` <a class="btn btn--sm" href="${esc(a.archivo.url)}" target="_blank" rel="noopener">${ico('file-text')}Ver firmada (escaneada)</a>` : ''}<button class="btn btn--sm" onclick="app.segAbrir(${jsq(n.studentId)}, ${jsq(n.id)})">${ico('edit-3')}Declaración y seguro</button></div>`;
   },
   /** Texto del seguro escolar para informes impresos o descargados (aparece haya o no archivo subido). */
   segResumen(n) {
@@ -122,6 +124,22 @@ Object.assign(app, {
     const est = a.seguro === 'si' ? 'Seguro escolar ACTIVADO' : a.seguro === 'no' ? 'Seguro escolar no activado' : 'Seguro escolar por definir';
     const doc = a.archivo && (a.archivo.url || a.archivo.nombre) ? 'declaración escaneada adjunta' : (a.declaracion && Object.values(a.declaracion).some(x => x) ? 'declaración preparada en el sistema' : 'sin declaración');
     return `Accidente escolar · ${est} · ${doc}`;
+  },
+  /** Ver en pantalla la declaración digital (la elaborada en el sistema) y, si existe, abrir la firmada y escaneada. */
+  segVer(studentId, nursingId) {
+    const s = State.rawStudents.find(x => sameId(x.id, studentId)), n = State.rawNursings.find(x => sameId(x.id, nursingId)); if (!s || !n) return;
+    const a = n.accidente || {}, v = { ...this.segDefaults(s, n) };
+    Object.entries(a.declaracion || {}).forEach(([k, x]) => { if (x !== '' && x != null) v[k] = x; });
+    v.ciudad = 'CONCEPCIÓN'; v.comuna = 'CONCEPCIÓN'; State.segVista = v;
+    const doc = `<!doctype html><html><head><meta charset="utf-8"><style>${SEG_CSS} body{background:#fff;margin:0;font-family:Arial,Helvetica,sans-serif;font-size:8.6pt} .sg-hoja{margin:0 auto;border:0}</style></head><body>${this.segHoja(v)}</body></html>`;
+    const est = a.seguro === 'si' ? chip('Seguro escolar activado', 'conv', 'shield-check') : a.seguro === 'no' ? chip('Seguro no activado', 'neutral', 'shield-off') : chip('Seguro: por definir', 'warn', 'shield-question');
+    ui.modal({ title: 'Declaración de accidente escolar', icon: 'shield-check', tone: 'enf', size: 'xl', hideOk: true, cancelText: 'Cerrar',
+      body: `<div class="stack"><p class="modal__msg"><strong>${esc(this.clean(s.name))}</strong>, ${esc(s.curso || this.courseNameOf(s))} · Atención del ${fmtDate(n.date)} ${est}</p>
+        <div class="row-actions"><button type="button" class="btn btn--primary" onclick="app.segImprimir(State.segVista)">${ico('printer')}Imprimir o guardar en PDF (digital)</button>
+          ${a.archivo?.url ? `<a class="btn" href="${esc(a.archivo.url)}" target="_blank" rel="noopener">${ico('file-text')}Ver la declaración firmada (escaneada)</a>` : `<span class="muted small">${ico('info')}Aún no se ha subido la declaración firmada.</span>`}
+          <button type="button" class="btn" onclick="ui.close(); app.segAbrir(${jsq(studentId)}, ${jsq(nursingId)})">${ico('edit-3')}Editar o subir la firmada</button></div>
+        <iframe title="Declaración digital" srcdoc="${esc(doc)}" style="width:100%;height:70vh;border:1px solid var(--line,#ddd);border-radius:8px;background:#fff"></iframe></div>` });
+    icons();
   },
   segBoton(n) { return `<div class="seg-linea">${n.accidente ? '' : `<span class="muted small">¿Fue accidente escolar?</span>`}<button class="btn btn--sm" onclick="app.segAbrir(${jsq(n.studentId)}, ${jsq(n.id)})">${ico('shield-plus')}${n.accidente ? '' : 'Registrar seguro escolar'}${n.accidente ? 'Declaración y seguro' : ''}</button></div>`; },
 

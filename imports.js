@@ -329,7 +329,8 @@ Object.assign(app, {
     for (const f of files) {
       const nombre = String(f.name || '');
       if (/\.(rar|7z)$/i.test(nombre)) throw new Error(`«${nombre}» es un archivo RAR/7z, que el navegador no puede abrir. Conviértalo a ZIP (clic derecho → Enviar a → Carpeta comprimida) o suba los PDF directamente.`);
-      if (!/\.zip$/i.test(nombre) && !/zip/i.test(f.type || '')) { out.push(f); continue; }
+      const cab = new Uint8Array(await f.slice(0, 4).arrayBuffer()), esZip = cab[0] === 0x50 && cab[1] === 0x4B; // firma «PK» de los ZIP
+      if (!esZip) { out.push(f); continue; }
       if (!window.JSZip) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; s.onload = ok; s.onerror = () => no(new Error('No se pudo cargar el lector de ZIP. Revise su conexión a internet.')); document.head.appendChild(s); });
       const zip = await window.JSZip.loadAsync(await f.arrayBuffer());
       const dentro = [];
@@ -351,13 +352,14 @@ Object.assign(app, {
     try {
       const files = await this.expandirZip(elegidos);
       if (!files.length) throw new Error('El archivo comprimido no contiene PDF.');
-      let reports = [];
+      let reports = []; State.gradesFallos = [];
       for (const f of files) {
-        const txt = await this.pdfText(f);
+        let txt; try { txt = await this.pdfText(f); } catch (e2) { (State.gradesFallos = State.gradesFallos || []).push(f.name); console.warn('PDF no legible', f.name, e2); continue; }
         // Certificado Anual de Estudio (un estudiante) o Informe de Calificaciones (uno o varios)
         reports = reports.concat(/Certificado Anual de Estudio/i.test(txt) ? this.parseCertificadosAnuales(txt, f.name) : this.parseGradeReports(txt, f.name));
       }
-      if (!reports.length) throw new Error('No se encontraron informes de calificaciones ni certificados anuales en el archivo.');
+      if (!reports.length) throw new Error(State.gradesFallos.length ? `No se pudo leer ningún PDF (archivos dañados o que no son PDF: ${State.gradesFallos.slice(0, 3).join(', ')}).` : 'No se encontraron informes de calificaciones ni certificados anuales en el archivo.');
+      if (State.gradesFallos.length) setTimeout(() => toast(`No se pudieron leer ${State.gradesFallos.length} archivo(s): ${State.gradesFallos.slice(0, 3).join(', ')}${State.gradesFallos.length > 3 ? '…' : ''}`, 'error'), 400);
       State.gradesImport = { reports, anio: (reports.find(r => r.anio) || {}).anio || today().slice(0, 4) };
       done();
       ui.modal({ title: `Revisar notas: ${reports.length} estudiante(s)`, icon: 'graduation-cap', tone: 'pie', size: 'xl', okText: 'Guardar notas', body: '<div id="grades-import-content"></div>', onOk: () => this.confirmGrades() });
