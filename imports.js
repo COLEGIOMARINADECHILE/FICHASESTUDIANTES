@@ -253,7 +253,18 @@ Object.assign(app, {
   },
 
   // ---------------- NOTAS DESDE PDF ("Informe de Calificaciones", uno o varios estudiantes) ----------------
-  openGradesImport() { const inp = el('grades-file-input'); inp.value = ''; inp.click(); },
+  openGradesImport() {
+    ui.modal({ title: 'Subir notas', icon: 'upload', tone: 'pie', size: 'sm', hideOk: true, cancelText: 'Cancelar',
+      body: `<div class="stack"><p class="modal__msg">Elija cómo quiere subir los informes de calificaciones:</p>
+        <button type="button" class="btn btn--primary" onclick="ui.close(); app.elegirNotas(false)">${ico('files')}Archivos PDF o un ZIP</button>
+        <button type="button" class="btn" onclick="ui.close(); app.elegirNotas(true)">${ico('folder-open')}Una carpeta completa (con todos los PDF)</button>
+        <p class="muted small">Para un archivo RAR: ábralo en su computador y suba la carpeta que queda, o cree un ZIP con clic derecho → Comprimir en archivo ZIP.</p></div>` });
+    icons();
+  },
+  elegirNotas(carpeta) {
+    const inp = el(carpeta ? 'grades-folder-input' : 'grades-file-input'); inp.value = '';
+    setTimeout(() => inp.click(), 50);
+  },
 
   parseGradeReports(text, fileName) {
     const N = t => this.normalizarTexto(t);
@@ -350,7 +361,7 @@ Object.assign(app, {
     if (!elegidos.length) return;
     const done = ui.busy('Leyendo notas', 'Extrayendo los informes de calificaciones...');
     try {
-      const files = await this.expandirZip(elegidos);
+      const files = (await this.expandirZip(elegidos.filter(f => /\.(pdf|zip|rar|7z)$/i.test(f.name) || /pdf|zip/i.test(f.type || '')))).filter(f => /\.pdf$/i.test(f.name) || /pdf/i.test(f.type || ''));
       if (!files.length) throw new Error('El archivo comprimido no contiene PDF.');
       let reports = []; State.gradesFallos = [];
       for (const f of files) {
