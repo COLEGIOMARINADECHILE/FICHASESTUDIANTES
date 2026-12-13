@@ -457,12 +457,27 @@ Object.assign(app, {
     await Promise.all(Array.from(host.querySelectorAll('img')).map(img => (img.complete && img.naturalHeight) ? null : new Promise(res => { img.onload = img.onerror = res; setTimeout(res, 4000); })));
     try {
       if (word) { await this.exportWord(el('capture-area'), r.filename, size, landscape, [mv, mh]); return false; }
-      await html2pdf().set({
+      const base = {
         margin: [mv, mh, mv, mh], filename: r.filename, image: { type: 'jpeg', quality: 0.92 },
         html2canvas: { scale: this.pdfEscala(widthPx, el('capture-area')), useCORS: true, letterRendering: false, backgroundColor: cssVar('--doc-paper') || null, width: widthPx, windowWidth: widthPx, scrollX: 0, scrollY: 0, x: 0, y: 0 },
         jsPDF: { unit: 'mm', format: size, orientation: landscape ? 'landscape' : 'portrait' },
         pagebreak: { mode: ['css', 'legacy'], avoid: ['.doc-avoid', 'tr', 'h4'] }
-      }).from(el('capture-area')).save();
+      };
+      // Informes de un curso completo (decenas de hojas): un solo lienzo gigante se traba, así que se arma por partes (resumen + un estudiante a la vez) y se unen en un solo PDF
+      const ca = el('capture-area'), wrap = ca.querySelector('.doc-pre-wrap'), kids = wrap ? [...wrap.children] : [], i0 = kids.findIndex(k => /page-break-before/.test(k.getAttribute('style') || ''));
+      if (ctx === 'pre_curso' && wrap && i0 > 0) {
+        const partes = [], cab = ca.cloneNode(true); cab.id = 'capture-part-0';
+        [...cab.querySelector('.doc-pre-wrap').children].slice(i0).forEach(n => n.remove()); const pad = cab.querySelector('.doc-pad'); if (pad) pad.remove();
+        host.appendChild(cab); partes.push(cab);
+        kids.slice(i0).forEach((k, i) => { const d = document.createElement('div'); d.className = 'doc'; d.style.width = widthPx + 'px'; const c = k.cloneNode(true); c.style.pageBreakBefore = 'auto'; const w = document.createElement('div'); w.className = 'doc-pre-wrap'; w.appendChild(c); d.appendChild(w); host.appendChild(d); partes.push(d); });
+        ca.remove();
+        const optDe = nodo => ({ ...base, image: { type: 'jpeg', quality: 0.8 }, html2canvas: { ...base.html2canvas, scale: Math.min(1.3, this.pdfEscala(widthPx, nodo)) } });
+        let worker = html2pdf().set(optDe(partes[0])).from(partes[0]).toContainer().toCanvas().toPdf();
+        for (let i = 1; i < partes.length; i++) worker = worker.get('pdf').then(pdf => { pdf.addPage(); }).set(optDe(partes[i])).from(partes[i]).toContainer().toCanvas().toPdf();
+        await worker.save();
+      } else {
+        await html2pdf().set(base).from(ca).save();
+      }
       toast('Descarga completada');
     } catch (e) { console.error(e); toast('Error al generar el PDF', 'error'); }
     finally { host.remove(); document.documentElement.classList.remove('is-exporting'); done(); window.scrollTo(0, prevScroll); }
