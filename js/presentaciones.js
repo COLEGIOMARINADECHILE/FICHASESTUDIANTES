@@ -1,4 +1,4 @@
-﻿/*!
+/*!
  * Trayectoria Educativa — © 2026 Leandro Bascuñán Valdebenito. Todos los derechos reservados.
  * Obra protegida por la Ley N° 17.336 de Propiedad Intelectual (Chile). Prohibida su copia,
  * adaptación o distribución sin autorización escrita del autor: leandro.bascunan@andaliensur.cl
@@ -205,7 +205,7 @@ Object.assign(app, {
             if (!(o.showValue || o.showPercent)) return;
             const x = c.ctx; x.save(); x.font = `bold ${Math.round(14 * S)}px ${font}`; x.textBaseline = 'middle'; x.textAlign = 'center';
             c.data.datasets.forEach((ds, di) => c.getDatasetMeta(di).data.forEach((el, i) => {
-              const v = +ds.data[i]; if (isNaN(v)) return;
+              if (ds.data[i] === null || ds.data[i] === undefined) return; const v = +ds.data[i]; if (isNaN(v)) return;
               const bg = Array.isArray(ds.backgroundColor) ? ds.backgroundColor[i] : ds.backgroundColor;
               if (isDo) { if (!total || v / total < 0.04) return; const q = el.tooltipPosition(); x.fillStyle = ink(bg); x.fillText(o.showPercent ? `${Math.round(v / total * 100)} %` : fmt(v), q.x, q.y); return; }
               if (stacked) { if (!v) return; const q = el.getCenterPoint(); x.fillStyle = ink(bg); x.fillText(fmt(v), q.x, q.y); return; }
@@ -481,18 +481,29 @@ Object.assign(app, {
           const lista = (State.dia || []).filter(d => !['condiciones', 'lector'].includes(d.tipo) && cursos.includes(d.course) && String(d.anio) === anio);
           const asigs = [...new Set(lista.map(d => d.asignatura))];
           if (!asigs.length) { k.textoLargo('Resultados DIA', '', 'Los cursos seleccionados no tienen informes DIA cargados este año (no todos los cursos rinden el DIA).', 20); }
+          const nk = x => this.normalizarTexto(String(x || '')), corto = (x, n) => String(x).length > n ? String(x).slice(0, n - 1) + '…' : String(x);
+          const trozos = (arr, n) => { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; };
           asigs.forEach(asig => {
-            // El informe más reciente de cada curso en esa asignatura
-            const ult = {}; lista.filter(d => d.asignatura === asig).forEach(d => { const u = ult[d.course]; if (!u || DIA_PERIODOS.indexOf(d.periodo) > DIA_PERIODOS.indexOf(u.periodo)) ult[d.course] = d; });
-            const cs = ALL_COURSES.filter(c => ult[c]);
-            const ejes = [...new Set(cs.flatMap(c => this.diaCalc(ult[c]).areas.map(a => a.nombre)))].slice(0, 6);
-            const s = k.base(`Resultados DIA · ${asig}`, `% de logro por eje (informe más reciente de cada curso)`);
-            k.chart(s, 'bar', ejes.map(e => ({ name: e, labels: cs, values: cs.map(c => this.diaCalc(ult[c]).areas.find(a => a.nombre === e)?.pct || 0) })), k.chartOpts({ x: 0.5, y: 1.55, w: 12.3, h: 4.95, barDir: 'col', barGrouping: 'clustered', chartColors: E.graf.concat(['0EA5E9']), valAxisMaxVal: 100, showLegend: true, legendPos: 'b', showValue: cs.length * ejes.length <= 18, dataLabelFormatCode: '0' }));
-            const prom = ejes.map(e => ({ e, v: cs.reduce((t, c) => t + (this.diaCalc(ult[c]).areas.find(a => a.nombre === e)?.pct || 0), 0) / cs.length })).sort((a, b) => a.v - b.v);
-            L(s, prom[0] ? `Eje más descendido en promedio: ${prom[0].e} (${Math.round(prom[0].v)} %). No se usa para comparar cursos ni calificar.` : '');
+            // Todos los momentos del DIA que existan (Diagnóstico, Monitoreo, Cierre); cada uno con todos sus cursos y todos sus ejes
+            const periodos = DIA_PERIODOS.filter(pe => lista.some(d => d.asignatura === asig && d.periodo === pe)).concat([...new Set(lista.filter(d => d.asignatura === asig).map(d => d.periodo))].filter(pe => !DIA_PERIODOS.includes(pe)));
+            periodos.forEach(pe => {
+              const por = {}; lista.filter(d => d.asignatura === asig && d.periodo === pe).forEach(d => { por[d.course] = d; });
+              const cs = ALL_COURSES.filter(c => por[c]).concat(Object.keys(por).filter(c => !ALL_COURSES.includes(c)));
+              // Los ejes se juntan por nombre sin tildes ni mayúsculas, para que un mismo eje no se separe entre cursos
+              const ejes = []; const calc = {};
+              cs.forEach(c => { calc[c] = {}; this.diaCalc(por[c]).areas.forEach(a => { const key = nk(a.nombre); if (!ejes.some(e => e.key === key)) ejes.push({ key, nombre: a.nombre }); calc[c][key] = a.pct; }); });
+              if (!cs.length || !ejes.length) return;
+              const gc = trozos(cs, 8), ge = trozos(ejes, 5);
+              gc.forEach((csx, ic) => ge.forEach((ejx, ie) => {
+                const parte = gc.length * ge.length > 1 ? ` (${ic * ge.length + ie + 1} de ${gc.length * ge.length})` : '';
+                const s = k.base(`Resultados DIA · ${asig} · ${pe}${parte}`, '% de logro por eje en cada curso');
+                k.chart(s, 'bar', ejx.map(e => ({ name: corto(e.nombre, 42), labels: csx, values: csx.map(c => calc[c][e.key] === undefined ? null : calc[c][e.key]) })), k.chartOpts({ x: 0.5, y: 1.55, w: 12.3, h: 4.95, barDir: 'col', barGrouping: 'clustered', chartColors: E.graf.concat(['0EA5E9']), valAxisMaxVal: 100, showLegend: true, legendPos: 'b', showValue: csx.length * ejx.length <= 24, dataLabelFormatCode: '0' }));
+                const prom = ejx.map(e => { const v = csx.map(c => calc[c][e.key]).filter(x => x !== undefined); return { e: e.nombre, v: v.length ? v.reduce((t, x) => t + x, 0) / v.length : null }; }).filter(x => x.v !== null).sort((a, b) => a.v - b.v);
+                L(s, prom[0] ? `Eje más descendido en promedio: ${prom[0].e} (${Math.round(prom[0].v)} %). No se usa para comparar cursos ni calificar.` : '');
+              }));
+            });
           });
-        }
-        if (key === 'condiciones') {
+        }        if (key === 'condiciones') {
           const lista = (State.dia || []).filter(d => d.tipo === 'condiciones' && cursos.includes(d.course) && String(d.anio) === anio);
           const cs = ALL_COURSES.filter(c => lista.some(d => d.course === c));
           if (cs.length) {

@@ -465,7 +465,7 @@ Object.assign(app, {
         margin: [mv, mh, mv, mh], filename: r.filename, image: { type: 'jpeg', quality: 0.92 },
         html2canvas: { scale: this.pdfEscala(widthPx, el('capture-area')), useCORS: true, letterRendering: false, backgroundColor: cssVar('--doc-paper') || null, width: widthPx, windowWidth: widthPx, scrollX: 0, scrollY: 0, x: 0, y: 0 },
         jsPDF: { unit: 'mm', format: size, orientation: landscape ? 'landscape' : 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'], avoid: ['.doc-avoid', 'tr', 'h4'] }
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['.doc-avoid', 'tr', 'h4', 'p', 'li', '.doc-sig', '.doc-h'] }
       };
       // Informes de un curso completo (decenas de hojas): un solo lienzo gigante se traba, así que se arma por partes (resumen + un estudiante a la vez) y se unen en un solo PDF
       const ca = el('capture-area'), wrap = ca.querySelector('.doc-pre-wrap'), kids = wrap ? [...wrap.children] : [], i0 = kids.findIndex(k => /page-break-before/.test(k.getAttribute('style') || ''));
