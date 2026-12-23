@@ -317,7 +317,7 @@ Object.assign(app, {
       k.chart(s4, 'doughnut', [{ name: 'Asistencia', labels: ['Bajo 85 %', '85 % a 89 %', '90 % o más'], values: [a.asisDist.bajo85, a.asisDist.entre, a.asisDist.sobre] }], k.chartOpts({ x: 0.5, y: 1.6, w: 6, h: 4.9, holeSize: 55, chartColors: [E.graf[0], E.graf[1], E.graf[2]], showLegend: true, legendPos: 'b', showPercent: true, showTitle: true, title: 'Estudiantes según asistencia', titleColor: E.primario, titleFontSize: 15 }));
       k.chart(s4, 'bar', [{ name: 'Registros', labels: ['Protocolos', 'Convivencia', 'PIE', 'Observaciones', 'Enfermería'], values: ['proto', 'conv', 'pie', 'obs', 'enf'].map(x => a.registros[x]) }], k.chartOpts({ x: 6.8, y: 1.6, w: 6, h: 4.9, barDir: 'col', chartColors: E.graf, showValue: true, showTitle: true, title: 'Registros del año', titleColor: E.primario, titleFontSize: 15, showLegend: false }));
       k.lectura(s4, a.asistencia.length ? `${a.asistencia.length} estudiante(s) bajo 85 % de asistencia: requieren seguimiento desde el inicio del año.` : 'Ningún estudiante bajo 85 % de asistencia.');
-      (a.dia || []).slice(0, 3).forEach(di => { const c = this.diaCalc(di); if (!c.areas.length) return; const s = k.base(`Resultados DIA · ${di.asignatura}`, di.periodo); k.chart(s, 'bar', [{ name: '% de logro', labels: c.areas.map(x => x.nombre), values: c.areas.map(x => x.pct) }], k.chartOpts({ x: 0.5, y: 1.6, w: 12.3, h: 4.9, barDir: 'bar', chartColors: [E.primario], valAxisMaxVal: 100, showValue: true, dataLabelFormatCode: '0"%"', showLegend: false })); const baja = [...c.areas].sort((x, y) => x.pct - y.pct)[0]; k.lectura(s, `Eje más descendido: ${baja.nombre} (${String(baja.pct).replace('.', ',')} %).`); });
+      (() => { const ult = {}; (a.dia || []).filter(d => !['condiciones', 'lector'].includes(d.tipo) && (d.columnas || []).length).forEach(d => { const u = ult[d.asignatura]; if (!u || DIA_PERIODOS.indexOf(d.periodo) > DIA_PERIODOS.indexOf(u.periodo)) ult[d.asignatura] = d; }); return Object.values(ult); })().forEach(di => { const c = this.diaCalc(di); if (!c.areas.length) return; const s = k.base(`Resultados DIA · ${di.asignatura}`, di.periodo); k.chart(s, 'bar', [{ name: '% de logro', labels: c.areas.map(x => x.nombre), values: c.areas.map(x => x.pct) }], k.chartOpts({ x: 0.5, y: 1.6, w: 12.3, h: 4.9, barDir: 'bar', chartColors: [E.primario], valAxisMaxVal: 100, showValue: true, dataLabelFormatCode: '0"%"', showLegend: false })); const baja = [...c.areas].sort((x, y) => x.pct - y.pct)[0]; k.lectura(s, `Eje más descendido: ${baja.nombre} (${String(baja.pct).replace('.', ',')} %).`); });
       (a.lector || []).slice(0, 2).forEach(ld => {
         const c = this.lecCalc(ld); if (!c.nCal && !c.nVel) return;
         const s = k.base(`Dominio lector · ${ld.periodo} ${ld.anio}`, `${c.evaluados.length} de ${c.est.length} estudiantes evaluados${c.ppm !== null ? ` · ${this.lecNum(c.ppm)} palabras por minuto en promedio` : ''}`);
@@ -485,9 +485,10 @@ Object.assign(app, {
           const trozos = (arr, n) => { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; };
           asigs.forEach(asig => {
             // Todos los momentos del DIA que existan (Diagnóstico, Monitoreo, Cierre); cada uno con todos sus cursos y todos sus ejes
-            const periodos = DIA_PERIODOS.filter(pe => lista.some(d => d.asignatura === asig && d.periodo === pe)).concat([...new Set(lista.filter(d => d.asignatura === asig).map(d => d.periodo))].filter(pe => !DIA_PERIODOS.includes(pe)));
-            periodos.forEach(pe => {
-              const por = {}; lista.filter(d => d.asignatura === asig && d.periodo === pe).forEach(d => { por[d.course] = d; });
+            // De cada curso se usa siempre el resultado más actualizado (si hay Cierre, el de Cierre)
+            [0].forEach(() => {
+              const por = {}; lista.filter(d => d.asignatura === asig).forEach(d => { const u = por[d.course]; if (!u || DIA_PERIODOS.indexOf(d.periodo) > DIA_PERIODOS.indexOf(u.periodo)) por[d.course] = d; });
+              const pe = [...new Set(Object.values(por).map(d => d.periodo))].join(' / ');
               const cs = ALL_COURSES.filter(c => por[c]).concat(Object.keys(por).filter(c => !ALL_COURSES.includes(c)));
               // Los ejes se juntan por nombre sin tildes ni mayúsculas, para que un mismo eje no se separe entre cursos
               const ejes = []; const calc = {};
@@ -496,7 +497,7 @@ Object.assign(app, {
               const gc = trozos(cs, 8), ge = trozos(ejes, 5);
               gc.forEach((csx, ic) => ge.forEach((ejx, ie) => {
                 const parte = gc.length * ge.length > 1 ? ` (${ic * ge.length + ie + 1} de ${gc.length * ge.length})` : '';
-                const s = k.base(`Resultados DIA · ${asig} · ${pe}${parte}`, '% de logro por eje en cada curso');
+                const s = k.base(`Resultados DIA · ${asig} · ${pe}${parte}`, '% de logro por eje (resultado más actualizado de cada curso)');
                 k.chart(s, 'bar', ejx.map(e => ({ name: corto(e.nombre, 42), labels: csx, values: csx.map(c => calc[c][e.key] === undefined ? null : calc[c][e.key]) })), k.chartOpts({ x: 0.5, y: 1.55, w: 12.3, h: 4.95, barDir: 'col', barGrouping: 'clustered', chartColors: E.graf.concat(['0EA5E9']), valAxisMaxVal: 100, showLegend: true, legendPos: 'b', showValue: csx.length * ejx.length <= 24, dataLabelFormatCode: '0' }));
                 const prom = ejx.map(e => { const v = csx.map(c => calc[c][e.key]).filter(x => x !== undefined); return { e: e.nombre, v: v.length ? v.reduce((t, x) => t + x, 0) / v.length : null }; }).filter(x => x.v !== null).sort((a, b) => a.v - b.v);
                 L(s, prom[0] ? `Eje más descendido en promedio: ${prom[0].e} (${Math.round(prom[0].v)} %). No se usa para comparar cursos ni calificar.` : '');
