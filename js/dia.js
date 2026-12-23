@@ -1,4 +1,4 @@
-﻿/*!
+/*!
  * Trayectoria Educativa — © 2026 Leandro Bascuñán Valdebenito. Todos los derechos reservados.
  * Obra protegida por la Ley N° 17.336 de Propiedad Intelectual (Chile). Prohibida su copia,
  * adaptación o distribución sin autorización escrita del autor: leandro.bascunan@andaliensur.cl
@@ -117,7 +117,7 @@ Object.assign(app, {
         const primeraEje = banda.filter(i => Math.abs(i.y - ini.y) < 3 && i.x < pctX && colDe(i) === iEje)[0];
         const anchoMax = iEje >= 0 && cols[iEje + 1] ? (centros[iEje + 1] - centros[iEje]) * 1.3 : 160;
         const eje = iEje >= 0 ? banda.filter(i => i.x < pctX && i.w <= anchoMax && !/^(Gr[aá]fico|Tabla|•|¿|Considerando|Preguntas)/i.test(i.s) && (primeraEje ? Math.abs(i.x - primeraEje.x) < 6 : colDe(i) === iEje)).sort((a, b) => b.y - a.y || a.x - b.x).map(i => i.s).join(' ').replace(/\s+/g, ' ').trim() : '';
-        pregs.push({ n: +ini.s, eje, opciones: op, correcta, pct, exacta });
+        pregs.push({ n: +ini.s, eje: this.diaColapsar(eje), opciones: op, correcta, pct, exacta });
       });
     });
     return { preguntas: pregs.sort((a, b) => a.n - b.n), ejeTitulo };
@@ -228,6 +228,8 @@ Object.assign(app, {
     return orden;
   },
   /** Porcentajes del curso por indicador y por eje (L, % o nivel), más el eje evaluado con preguntas. */
+  /** «Biología Biología Biología» (el PDF repite el nombre del eje en cada fila) pasa a «Biología». */
+  diaColapsar(nombre) { const w = String(nombre || '').replace(/\s+/g, ' ').trim().split(' '); for (let p = 1; p <= w.length / 2; p++) { if (w.length % p) continue; if (w.every((x, i) => x.toLowerCase() === w[i % p].toLowerCase())) return w.slice(0, p).join(' '); } return w.join(' '); },
   diaCalc(d) {
     const n = d.estudiantes.length || 1;
     const esLogro = v => v === 'L' || (/adecuado|satisfactorio|logrado/i.test(v) && !/no logrado/i.test(v));
@@ -238,19 +240,26 @@ Object.assign(app, {
       const pct = nums.length === vals.length && nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : d.estudiantes.filter(e => esLogro(e.valores[i] || '')).length / n * 100;
       return { nombre: c, pct: Math.round(pct * 100) / 100 };
     });
-    const areas = this.diaEjes(d).map(e => { const sub = e.cols.map(j => ind[j]); return { nombre: e.nombre, pct: Math.round(sub.reduce((t, x) => t + x.pct, 0) / (sub.length || 1) * 100) / 100, sub: sub.length > 1 || sub[0]?.nombre !== e.nombre ? sub : [] }; });
+    const areas = this.diaEjes(d).map(e => { const sub = e.cols.map(j => ind[j]); return { nombre: this.diaColapsar(e.nombre), pct: Math.round(sub.reduce((t, x) => t + x.pct, 0) / (sub.length || 1) * 100) / 100, sub: sub.length > 1 || sub[0]?.nombre !== e.nombre ? sub : [] }; });
     // Los % de cada pregunta vienen redondeados a 2 decimales; se llevan a la fracción exacta del curso
     // (respuestas correctas / estudiantes, con medias por RPC) para que el promedio coincida con el DIA.
     const nCurso = +d.nInforme || (d.estudiantes || []).length || 0;
     const exacto = v => { if (!nCurso) return v; const x = Math.round(v * nCurso * 2 / 100) / (nCurso * 2) * 100; return Math.abs(x - v) < 0.02 ? x : v; };
     const pr = (d.preguntas || []).map(p => ({ ...p, pct: exacto(+p.pct || 0) }));
+    // Un mismo eje puede venir escrito distinto (Biología, BIOLOGIA, Biologia): se junta por su nombre sin tildes ni mayúsculas
+    const clave = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9ñ]+/g, ' ').trim();
+    const bonito = vs => [...vs].sort((x, y) => (+(x !== x.toUpperCase()) - +(y !== y.toUpperCase())) * -1 || (y.match(/[áéíóúñ]/gi) || []).length - (x.match(/[áéíóúñ]/gi) || []).length)[0];
+    const sumar = (nombre, valores, extra) => {
+      const k = clave(nombre), ya = areas.find(x => clave(x.nombre) === k);
+      const pct = Math.round(valores.reduce((t, v) => t + v, 0) / valores.length * 100) / 100;
+      if (ya) { ya.pct = pct; Object.assign(ya, extra); } else areas.push({ nombre, pct, sub: [], ...extra });
+    };
     if (pr.length && pr.some(p => p.eje)) {
-      const porEje = [];
-      pr.forEach(p => { const k = p.eje || 'Sin eje'; let e = porEje.find(x => x.nombre === k); if (!e) porEje.push(e = { nombre: k, ps: [] }); e.ps.push(p); });
-      porEje.forEach(e => areas.push({ nombre: e.nombre, pct: Math.round(e.ps.reduce((t, p) => t + p.pct, 0) / e.ps.length * 100) / 100, sub: [], preguntas: e.ps.length, estimado: e.ps.some(p => p.exacta === false) }));
-    } else if (pr.length) areas.push({ nombre: d.ejePreguntas || (/lectura/i.test(d.asignatura) ? 'Comprensión oral' : 'Preguntas del instrumento'), pct: Math.round(pr.reduce((t, p) => t + p.pct, 0) / pr.length * 100) / 100, sub: [], preguntas: pr.length, estimado: pr.some(p => p.exacta === false) });
-    (d.areasManual || []).forEach(a => { if (a.nombre && !areas.some(x => x.nombre === a.nombre)) areas.push({ nombre: a.nombre, pct: +a.pct || 0, sub: [], manual: true }); });
-    const noLogra = e => e.valores.filter(v => v && !esLogro(v) && !(num(v) !== null && num(v) >= 50)).length;
+      const porEje = new Map();
+      pr.forEach(p => { const nom = this.diaColapsar(p.eje) || 'Sin eje', k = clave(nom); if (!porEje.has(k)) porEje.set(k, { noms: new Set(), ps: [] }); const e = porEje.get(k); e.noms.add(nom); e.ps.push(p); });
+      porEje.forEach(e => sumar(bonito(e.noms), e.ps.map(p => p.pct), { preguntas: e.ps.length, estimado: e.ps.some(p => p.exacta === false) }));
+    } else if (pr.length) sumar(d.ejePreguntas || (/lectura/i.test(d.asignatura) ? 'Comprensión oral' : 'Preguntas del instrumento'), pr.map(p => p.pct), { preguntas: pr.length, estimado: pr.some(p => p.exacta === false) });
+    (d.areasManual || []).forEach(a => { if (a.nombre && !areas.some(x => clave(x.nombre) === clave(a.nombre))) areas.push({ nombre: a.nombre, pct: +a.pct || 0, sub: [], manual: true }); });    const noLogra = e => e.valores.filter(v => v && !esLogro(v) && !(num(v) !== null && num(v) >= 50)).length;
     const apoyo = d.estudiantes.filter(e => noLogra(e) >= Math.ceil(d.columnas.length / 2));
     return { ind, areas, apoyo, esLogro };
   },

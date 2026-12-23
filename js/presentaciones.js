@@ -327,6 +327,11 @@ Object.assign(app, {
         if (vel.length) k.chart(s, 'bar', [{ name: 'Velocidad lectora', labels: vel.map(x => x.nombre), values: vel.map(x => x.n) }], k.chartOpts({ x: 6.8, y: 1.6, w: 6, h: 4.85, barDir: 'col', chartColors: vel.map(col), showValue: true, showLegend: false, showTitle: true, title: 'Velocidad lectora (estudiantes)', titleColor: E.primario, titleFontSize: 15 }));
         k.lectura(s, c.apoyo.length ? `${c.apoyo.length} estudiante(s) requieren apoyo en lectura (no lectores, lectura silábica, velocidad baja o dificultad predominante).` : 'Ningún estudiante requiere apoyo en lectura según los criterios.');
       });
+      // Lo que el equipo escribió en cada apartado de la ficha (asistencia, matrícula, riesgo, etc.): sin esto la presentación mostraba solo los gráficos
+      [['asistencia', 'Asistencia (bajo 85 %)'], ['matricula', 'Matrícula'], ['rendimiento', 'Rendimiento por asignatura'], ['dia', 'Resultados DIA · lectura del equipo'], ['riesgo', 'Riesgo de repitencia y repitentes'], ['disciplina', 'Disciplina'], ['socioemocional', 'Situación socioemocional y económica'], ['pie', 'Estudiantes PIE']].forEach(([key, titulo]) => {
+        const tx = String(sec(key) || '').trim(); if (!tx) return;
+        k.textoLargo(titulo, 'Observaciones del equipo' + (conNombres ? '' : ' (sin nombres)'), conNombres ? tx : this.anonimizar(tx, a.activos), 20);
+      });
       k.tarjetas('Trayectoria del curso', 'Cómo se inició y cómo termina el año, según los docentes', [['Pedagógica', sec('tray_ped'), E.graf[3]], ['Convivencia y clima de aula', sec('tray_conv'), E.graf[2]]]);
       const cierre = this.trEsCierre(State.traspasoCourse);
       if (cierre) k.tarjetas('Fortalezas del curso', 'Cierre de ciclo: lo que funcionó en el curso', [['Fortalezas pedagógicas', sec('fort_ped'), E.graf[2]], ['Fortalezas en convivencia', sec('fort_conv'), E.graf[2]]]);
