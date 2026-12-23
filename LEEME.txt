@@ -1,4 +1,4 @@
-﻿FINAL SUBIR - version 2027-01-04g
+﻿FINAL SUBIR - version 2027-01-04h
 
 Solo estos 5 archivos faltan en GitHub:
 
@@ -9,5 +9,6 @@ js\dia.js
 manual\manual-completo.html
 
 Suba todo el contenido de esta carpeta de una vez (respetando las carpetas js y manual) y recargue con Ctrl+Shift+R.
-Bajo el menu debe decir Version 2027-01-04g.
+Bajo el menu debe decir Version 2027-01-04h.
+IMPORTANTE: vuelva a cargar los PDF del DIA de Lectura (los ya guardados no traen los ejes).
 Code.gs NO cambia: no hay que republicarlo.

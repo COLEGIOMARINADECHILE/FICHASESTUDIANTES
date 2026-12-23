@@ -83,8 +83,10 @@ Object.assign(app, {
       const head = pg.filas.find(f => f.items.some(i => /^(indicador|eje)\b/i.test(i.s)) && pctCerca(f));
       if (!head) return;
       const pctItem = pctCerca(head);
-      const cols = head.items.filter(i => i !== pctItem).concat(pctItem).sort((a, b) => a.x - b.x);
-      const iEje = cols.findIndex(i => /^eje\b/i.test(i.s));
+      let cols = head.items.filter(i => i !== pctItem).concat(pctItem).sort((a, b) => a.x - b.x);
+      let iEje = cols.findIndex(i => /^eje\b/i.test(i.s));
+      // «Eje de habilidad» a veces está en una fila distinta del encabezado (partido en dos líneas): se busca justo arriba o abajo
+      if (iEje < 0) { const ej = pg.items.find(i => /^eje\b/i.test(i.s) && Math.abs(i.y - head.y) < 40 && i.x >= cols[0].x - 40 && i.x < pctItem.x); if (ej) { cols = cols.concat(ej).sort((a, b) => a.x - b.x); iEje = cols.indexOf(ej); } }
       if (iEje >= 0 && !ejeTitulo) ejeTitulo = cols[iEje].s;
       // Los títulos van centrados sobre su columna: cada texto se asigna a la columna con el centro más cercano
       const centros = cols.map(i => i.x + i.w / 2);
