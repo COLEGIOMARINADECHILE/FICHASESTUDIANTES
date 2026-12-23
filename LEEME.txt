@@ -1,0 +1,12 @@
+﻿FINAL SUBIR - version 2027-01-04e
+
+Solo estos 4 archivos faltan en GitHub (comparados uno a uno con la pagina publicada):
+
+index.html
+sw.js
+js\presentaciones.js
+manual\manual-completo.html
+
+Suba todo el contenido de esta carpeta de una vez (respetando las carpetas js y manual) y recargue con Ctrl+Shift+R.
+Bajo el menu debe decir Version 2027-01-04e.
+Code.gs NO cambia: no hay que republicarlo.
