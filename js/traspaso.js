@@ -1,4 +1,4 @@
-﻿/*!
+/*!
  * Trayectoria Educativa — © 2026 Leandro Bascuñán Valdebenito. Todos los derechos reservados.
  * Obra protegida por la Ley N° 17.336 de Propiedad Intelectual (Chile). Prohibida su copia,
  * adaptación o distribución sin autorización escrita del autor: leandro.bascunan@andaliensur.cl
@@ -174,8 +174,84 @@ Object.assign(app, {
       talleres: () => a.talleres.length ? `Acciones y talleres de los planes de curso:\n${a.talleres.map(x => `- ${x}`).join('\n')}` : ''
     }[k];
     const txt = t ? t() : '';
-    return txt ? txt + fuente : '';
+    let det = ''; try { det = txt && this.trDetalle ? this.trDetalle(k, a) : ''; } catch (e) { console.warn(e); }
+    return txt ? txt + (det ? `\n\nDetalle adicional (a partir de los registros internos):\n${det}` : '') + fuente : '';
   },
+  /** Detalles específicos por apartado, sacados de los registros internos y sin repetir las cifras generales. */
+  trDetalle(k, a) {
+    const n = s => this.formatStudentName(s.name), anio = String(State.traspasoAnio || today().slice(0, 4));
+    const L = [], add = x => { if (x) L.push(x); };
+    const cuenta = arr => Object.entries(arr.filter(Boolean).reduce((m, x) => { m[x] = (m[x] || 0) + 1; return m; }, {})).sort((x, y) => y[1] - x[1]);
+    const lista = (c, m = 4) => c.slice(0, m).map(([x, v]) => `${x} (${v})`).join('; ');
+    const enAnio = d => String(d || '').startsWith(anio), MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    const num = v => { const x = parseFloat(String(v).replace(',', '.')); return isNaN(x) ? null : x; };
+    const regs = a.activos.flatMap(s => (s.history || []).filter(h => enAnio(h.date) && !this.isCarta(h) && this.recordCategory(h) !== 'pie').map(h => ({ s, h })));
+    if (k === 'convivencia') {
+      const sem = [regs.filter(r => String(r.h.date).slice(5, 7) <= '06').length, regs.filter(r => String(r.h.date).slice(5, 7) > '06').length];
+      add(`Distribución por semestre: ${sem[0]} en el primero y ${sem[1]} en el segundo${sem[1] > sem[0] * 1.25 ? ' (aumentaron en el segundo semestre)' : sem[0] > sem[1] * 1.25 ? ' (disminuyeron en el segundo semestre)' : ' (se mantuvieron estables)'}.`);
+      const motivos = cuenta(regs.map(r => String(r.h.entrevista?.motivo || '').trim().replace(/\s+/g, ' ').slice(0, 70)));
+      if (motivos.length) add(`Motivos más repetidos en las entrevistas: ${lista(motivos, 4)}.`);
+      const porEst = cuenta(regs.map(r => String(r.s.id))), con3 = porEst.filter(x => x[1] >= 3);
+      if (porEst.length) add(`${porEst.length} de ${a.activos.length} estudiantes tienen algún registro; ${con3.length} ${con3.length === 1 ? 'tiene' : 'tienen'} 3 o más. ${a.activos.length - porEst.length} ${a.activos.length - porEst.length === 1 ? 'estudiante no tiene' : 'estudiantes no tienen'} ningún registro.`);
+      con3.slice(0, 3).forEach(([id, c]) => { const s = a.activos.find(x => String(x.id) === id); const ts = cuenta(regs.filter(r => String(r.s.id) === id).map(r => r.h.type)); add(`- ${n(s)}: ${c} registros (${lista(ts, 3)}).`); });
+      const ags = regs.flatMap(r => (r.h.agreements || []).filter(x => x && x.text)); const est = cuenta(ags.map(x => this.agreementState(x)));
+      const nm = { si: 'realizados', no: 'no realizados', proceso: 'en proceso', pendiente: 'pendientes' };
+      if (ags.length) add(`Acuerdos tomados: ${ags.length}; ${est.map(([e, c]) => `${c} ${nm[e] || e}`).join(', ')}. Cumplimiento: ${Math.round((est.find(x => x[0] === 'si')?.[1] || 0) / ags.length * 100)} %.`);
+      const fam = regs.filter(r => /apoderado/i.test(r.h.type || '')); if (fam.length) add(`Entrevistas con apoderados: ${fam.length}, con ${new Set(fam.map(r => String(r.s.id))).size} familia(s) distinta(s).`);
+      const lug = cuenta(regs.map(r => String(r.h.entrevista?.lugar || '').trim())); if (lug.length) add(`Lugares donde ocurren las situaciones: ${lista(lug, 3)}.`);
+    }
+    if (k === 'asistencia') {
+      const mes = {}; a.activos.forEach(s => Object.entries(s.inasistenciasMensuales || {}).forEach(([m, v]) => { mes[m] = (mes[m] || 0) + (parseInt(v) || 0); }));
+      const top = Object.entries(mes).filter(x => x[1]).sort((x, y) => y[1] - x[1]).slice(0, 3); if (top.length) add(`Meses con más inasistencias del curso: ${top.map(([m, v]) => `${m} (${v} días en total)`).join('; ')}.`);
+      const lim = a.activos.filter(s => s.asistencia.real >= 85 && s.asistencia.real < 90).sort((x, y) => x.asistencia.real - y.asistencia.real);
+      if (lim.length) add(`En el límite (85 % a 89 %), conviene vigilar: ${lim.slice(0, 8).map(s => `${n(s)} (${s.asistencia.real} %)`).join('; ')}${lim.length > 8 ? ` y ${lim.length - 8} más` : ''}.`);
+      const atr = a.activos.reduce((t, s) => t + (s.asistencia.atrasos || 0), 0), topA = [...a.activos].sort((x, y) => (y.asistencia.atrasos || 0) - (x.asistencia.atrasos || 0)).filter(s => s.asistencia.atrasos).slice(0, 3);
+      if (atr) add(`Atrasos acumulados: ${atr}. Más atrasos: ${topA.map(s => `${n(s)} (${s.asistencia.atrasos})`).join('; ')}.`);
+      const dj = a.activos.reduce((t, s) => t + (s.asistencia.diasJustificados || 0), 0), ina = a.activos.reduce((t, s) => t + (s.asistencia.inasistencias || 0), 0);
+      if (ina) add(`Inasistencias totales: ${ina} días; ${dj} justificados (${Math.round(dj / ina * 100)} %). ${ina - dj} sin justificar.`);
+    }
+    if (k === 'rendimiento') {
+      const ord = [...a.rendimiento].sort((x, y) => parseFloat(x.promedio) - parseFloat(y.promedio));
+      if (ord.length > 2) add(`Brecha entre la asignatura más baja y la más alta: ${ord[0].nombre} (${String(ord[0].promedio).replace('.', ',')}) y ${ord[ord.length - 1].nombre} (${String(ord[ord.length - 1].promedio).replace('.', ',')}).`);
+      const pgs = a.activos.map(s => ({ s, pg: num(((s.calificaciones || {})[anio] || {}).promedioGeneral) })).filter(x => x.pg !== null);
+      if (pgs.length) add(`Por estudiante: ${pgs.filter(x => x.pg >= 6).length} con promedio 6,0 o más; ${pgs.filter(x => x.pg < 5).length} bajo 5,0; ${pgs.filter(x => x.pg < 4).length} bajo 4,0.`);
+      const dos = a.rendimiento.filter(r => r.n && r.bajo / r.n >= 0.25).map(r => `${r.nombre} (${Math.round(r.bajo / r.n * 100)} % bajo 4,0)`); if (dos.length) add(`Asignaturas donde 1 de cada 4 estudiantes o más está bajo 4,0: ${dos.join('; ')}.`);
+    }
+    if (k === 'matricula') {
+      const mot = cuenta(a.retirados.map(s => String(s.motivoRetiro || 'Sin motivo registrado'))); if (mot.length) add(`Motivos de retiro: ${lista(mot, 4)}.`);
+      const mm = (arr, f) => cuenta(arr.map(s => { const m = parseInt(String(s[f] || '').slice(5, 7), 10); return m ? MES[m - 1] : ''; }));
+      const ri = mm(a.retirados, 'fechaRetiro'), inc = mm(a.incorporados, 'fechaIngreso');
+      if (ri.length) add(`Retiros por mes: ${lista(ri, 4)}.`); if (inc.length) add(`Incorporaciones por mes: ${lista(inc, 4)}.`);
+      if (a.matriculaInicial) add(`Variación de matrícula durante el año: ${a.activos.length - a.matriculaInicial >= 0 ? '+' : ''}${a.activos.length - a.matriculaInicial} estudiante(s) (${Math.round((a.activos.length - a.matriculaInicial) / a.matriculaInicial * 100)} %).`);
+    }
+    if (k === 'riesgo') {
+      const mot = cuenta(a.riesgo.flatMap(x => x.motivos.map(m => /^promedio/.test(m) ? 'promedio general bajo 4,0' : /asignaturas? bajo/.test(m) ? 'asignaturas bajo 4,0 (con promedio bajo)' : /^asistencia/.test(m) ? 'asistencia bajo 85 %' : /marcado/.test(m) ? 'marcado en riesgo en su ficha' : 'plan por riesgo de repitencia'))); if (mot.length) add(`Causas más frecuentes: ${lista(mot, 4)}.`);
+      const dobles = a.riesgo.filter(x => x.motivos.length >= 2); if (dobles.length) add(`${dobles.length} estudiante(s) combinan 2 o más causas (prioridad de acompañamiento): ${dobles.slice(0, 6).map(x => n(x.s)).join('; ')}.`);
+    }
+    if (k === 'disciplina') {
+      const fal = cuenta(a.disciplina.flatMap(x => x.s.history.filter(h => enAnio(h.date)).flatMap(h => (h.agreements || []).map(g => g.falta))));
+      if (fal.length) add(`Faltas registradas en estos estudiantes: ${lista(fal, 3)}.`);
+      const sinSeg = a.disciplina.filter(x => !x.s.history.some(h => enAnio(h.date) && (h.agreements || []).some(g => ['si', 'proceso'].includes(this.agreementState(g))))); if (sinSeg.length) add(`Sin acuerdos realizados o en proceso (sin seguimiento visible): ${sinSeg.slice(0, 6).map(x => n(x.s)).join('; ')}.`);
+    }
+    if (k === 'socioemocional') {
+      const pl = cuenta(a.socio.flatMap(x => x.planes)); if (pl.length) add(`Tipos de plan: ${lista(pl, 4)}.`);
+      const der = a.socio.reduce((t, x) => t + x.apoyos, 0); if (der) add(`Intervenciones de apoyo o derivación en total: ${der}.`);
+      add(`Estudiantes con apoyo respecto del curso: ${a.socio.length} de ${a.activos.length} (${Math.round(a.socio.length / a.activos.length * 100)} %).`);
+    }
+    if (k === 'pie') {
+      const ti = cuenta(a.pie.flatMap(x => x.tipos)); if (ti.length) add(`Tipos de informe PIE: ${lista(ti, 4)}.`);
+      const lim = new Date(); lim.setMonth(lim.getMonth() - 6); const viejos = a.pie.filter(x => !x.ultima || new Date(x.ultima) < lim); if (viejos.length) add(`${viejos.length} estudiante(s) sin registro PIE en los últimos 6 meses: ${viejos.slice(0, 6).map(x => n(x.s)).join('; ')}.`);
+      const sin = a.pie.filter(x => !x.docs); if (sin.length) add(`${sin.length} sin documentos PIE cargados (solo informes).`);
+    }
+    if (k === 'dia') {
+      const porAsig = {}; (a.dia || []).filter(d => !['condiciones', 'lector'].includes(d.tipo)).forEach(d => { (porAsig[d.asignatura] = porAsig[d.asignatura] || []).push(d); });
+      Object.entries(porAsig).forEach(([asig, ds]) => {
+        const o = ds.sort((x, y) => DIA_PERIODOS.indexOf(x.periodo) - DIA_PERIODOS.indexOf(y.periodo)), ult = o[o.length - 1]; let c; try { c = this.diaCalc(ult); } catch (e) { return; }
+        const inds = c.areas.flatMap(x => x.sub || []).sort((x, y) => x.pct - y.pct).slice(0, 2); if (inds.length) add(`${asig}: indicadores más bajos: ${inds.map(i => `${i.nombre} (${String(i.pct).replace('.', ',')} %)`).join('; ')}.`);
+        if (o.length > 1) { const c0 = this.diaCalc(o[0]), norm = x => this.normalizarTexto(x); const cam = c.areas.map(x => { const p = c0.areas.find(y => norm(y.nombre) === norm(x.nombre)); return p ? `${x.nombre} ${x.pct - p.pct >= 0 ? '+' : ''}${(x.pct - p.pct).toFixed(1).replace('.', ',')} pts` : ''; }).filter(Boolean); if (cam.length) add(`${asig}: cambio entre ${o[0].periodo} y ${ult.periodo}: ${cam.join('; ')}.`); }
+      });
+    }
+    return L.join('\n');  },
   trAutoSections() { const a = State.trData; return TRASPASO_SECCIONES.map(s => s[0]).filter(k => this.canEditTrSection(k) && this.trAutoText(k, a)); },
   autofillTrSection(k, silent = false) {
     const sec = State.trDraft.secciones[k] = State.trDraft.secciones[k] || {};

@@ -1,14 +1,15 @@
-﻿FINAL SUBIR - version 2027-01-04h
+﻿FINAL SUBIR - version 2027-01-04i
 
-Solo estos 5 archivos faltan en GitHub:
+Solo estos 6 archivos faltan en GitHub:
 
 index.html
 sw.js
 js\presentaciones.js
 js\dia.js
+js\traspaso.js
 manual\manual-completo.html
 
 Suba todo el contenido de esta carpeta de una vez (respetando las carpetas js y manual) y recargue con Ctrl+Shift+R.
-Bajo el menu debe decir Version 2027-01-04h.
-IMPORTANTE: vuelva a cargar los PDF del DIA de Lectura (los ya guardados no traen los ejes).
+Bajo el menu debe decir Version 2027-01-04i.
+Recuerde volver a cargar los PDF del DIA de Lectura (los ya guardados no traen los ejes).
 Code.gs NO cambia: no hay que republicarlo.
