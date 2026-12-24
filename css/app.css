@@ -2233,3 +2233,12 @@ button.asj-chip{cursor:pointer;font:inherit}button.asj-chip:hover{filter:brightn
 .pre-pill input:checked+span.pp-N{background:#5b6478;border-color:#5b6478;color:#fff}
 .pre-mini.pp-L{color:#1f7a4d}.pre-mini.pp-M{color:#8a6d00}.pre-mini.pp-P{color:#b42318}.pre-mini.pp-N{color:#5b6478}
 @media (max-width:720px){.pre-ev-row{grid-template-columns:1fr}.pre-ev-sems{justify-content:flex-start}.pre-pill span{min-width:44px;padding:9px 6px}}
+
+/* Ficha de traspaso: análisis con IA en cada apartado (editable, con fondo de color) */
+.tr-interp--ia{border-radius:0 12px 12px 0;padding:.9rem 1.1rem;box-shadow:0 1px 0 rgba(0,0,0,.04)}
+.tr-ia-text{width:100%;min-height:9rem;line-height:1.5;background:rgba(255,255,255,.75);border:1px solid rgba(0,0,0,.1);white-space:pre-wrap;resize:vertical}
+.tr-interp--conv [contenteditable="true"]{border-radius:6px;padding:1px 4px;margin:0 -4px;cursor:text}
+.tr-interp--conv [contenteditable="true"]:hover{background:rgba(255,255,255,.7)}
+.tr-interp--conv [contenteditable="true"]:focus{outline:2px solid var(--tone-conv-ink);background:#fff}
+.btn--ia{background:linear-gradient(135deg,#eef2ff,#f5f3ff);border-color:#c7d2fe;color:#3730a3;font-weight:600}
+.btn--ia:hover{background:linear-gradient(135deg,#e0e7ff,#ede9fe)}

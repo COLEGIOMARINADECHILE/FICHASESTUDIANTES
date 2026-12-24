@@ -1,15 +1,14 @@
-﻿FINAL SUBIR - version 2027-01-04i
+VERSION 2027-01-04k  (se ve debajo del menú lateral)
 
-Solo estos 6 archivos faltan en GitHub:
+SUBA ESTOS ARCHIVOS A GITHUB, TODOS JUNTOS, respetando las carpetas:
+ - index.html
+ - sw.js
+ - css\app.css
+ - js\presentaciones.js
+ - js\dia.js
+ - js\traspaso.js
+ - js\traspaso-plus.js
+ - manual\manual-completo.html
 
-index.html
-sw.js
-js\presentaciones.js
-js\dia.js
-js\traspaso.js
-manual\manual-completo.html
-
-Suba todo el contenido de esta carpeta de una vez (respetando las carpetas js y manual) y recargue con Ctrl+Shift+R.
-Bajo el menu debe decir Version 2027-01-04i.
-Recuerde volver a cargar los PDF del DIA de Lectura (los ya guardados no traen los ejes).
-Code.gs NO cambia: no hay que republicarlo.
+Code.gs NO cambia: no hay que republicar Apps Script.
+Después: Ctrl+Shift+R en el navegador.

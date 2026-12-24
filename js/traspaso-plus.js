@@ -1,4 +1,4 @@
-﻿/*!
+/*!
  * Trayectoria Educativa — © 2026 Leandro Bascuñán Valdebenito. Todos los derechos reservados.
  * Obra protegida por la Ley N° 17.336 de Propiedad Intelectual (Chile). Prohibida su copia,
  * adaptación o distribución sin autorización escrita del autor: leandro.bascunan@andaliensur.cl
@@ -138,6 +138,8 @@ Object.assign(app, {
       <div class="trd-card__meta">${this.trPersonasChips(d, k, manage)}${this.trFechaChip(this.trEsMia(as) ? State.currentUser.id : as?.userId, d.course)}
         <button type="button" class="link-btn trd-guia" onclick="app.trGuia('${k}')">${ico('lightbulb')}¿Qué considerar?</button></div>
       ${cuerpo}
+      ${s.ia ? this.trdIAHtml(d, k, can) : ''}
+      ${can ? `<div class="row-actions"><button type="button" class="btn btn--sm btn--ia" onclick="app.trdIA(${id}, '${k}')">${ico('sparkles')}${s.ia ? 'Volver a generar con IA' : 'Completar con IA'}</button></div>` : ''}
       <footer class="trd-card__foot">
         ${manage ? `<span class="row-field trd-asg"><select class="input input--sm" id="trd-asg-${esc(d.id)}-${k}" aria-label="Asignar"><option value="">${as ? 'Agregar otra persona...' : 'Asignar a...'}</option>${options(users.filter(u => !this.trEsMia(as, u.id)).map(u => [u.id, u.name]))}</select><button type="button" class="btn btn--sm" onclick="app.trdAsignar(${id}, '${k}')">${ico('user-plus')}${as ? 'Agregar' : 'Asignar'}</button></span>` : '<span></span>'}
         ${can ? `<button type="button" class="btn btn--sm ${hecho ? '' : 'btn--primary'}" onclick="app.trdToggle(${id}, '${k}')">${ico(hecho ? 'rotate-ccw' : 'check')}${hecho ? 'Reabrir' : 'Marcar como completa'}</button>` : ''}
