@@ -78,16 +78,20 @@ Object.assign(app, {
     const rendimiento = Object.values(asig).map(x => ({ ...x, promedio: x.n ? (x.suma / x.n).toFixed(1) : '-' }));
 
     // Riesgo de repitencia: promedio bajo 4, dos o más asignaturas bajo 4 o asistencia bajo 85 %
-    const riesgo = [];
+    const riesgo = [], situacion = { reprobados: [], promovidos: [], pendientes: [] };
     activos.forEach(s => {
       const p = promedios.find(x => x.s === s);
       const motivos = [];
-      if (p && p.pg < 4) motivos.push(`promedio ${p.pg.toFixed(1)}`);
+      if (p && p.pg < 4) motivos.push(`promedio ${p.pg.toFixed(1).replace('.', ',')}`);
       if (p && p.bajo >= 2) motivos.push(`${p.bajo} asignaturas bajo 4,0`);
       else if (p && p.bajo === 1 && p.pg < 4.5) motivos.push('1 asignatura bajo 4,0 y promedio bajo 4,5');
       if (s.asistencia.real < 85) motivos.push(`asistencia ${s.asistencia.real} %`);
       if (s.riesgoRepitencia?.activo) motivos.push('marcado en riesgo de repitencia en su ficha');
       else if (this.isRep(s)) motivos.push('tiene plan por riesgo de repitencia');
+      // Situación final según el consejo de promoción (Decreto 67)
+      const st = this.trSituacion(s, anio, course), grupo = { reprobado: 'reprobados', promovido: 'promovidos', pendiente: 'pendientes' }[st.k], propios = motivos.filter(m => !/^(marcado|tiene plan)/.test(m));
+      if (grupo) situacion[grupo].push({ s, motivos: propios.length ? propios : st.motivos, preliminar: st.preliminar, fundamento: st.fundamento });
+      if (st.k === 'reprobado') motivos.unshift('reprobado por resolución del consejo');
       if (motivos.length) riesgo.push({ s, motivos });
     });
 
@@ -116,12 +120,11 @@ Object.assign(app, {
     const promCurso = promedios.length ? (promedios.reduce((a, p) => a + p.pg, 0) / promedios.length).toFixed(1) : '-';
     const convivencia = this.convivenciaStats(activos, anio);
     const dia = this.diaOf ? this.diaOf(course).filter(d => String(d.anio) === String(anio)) : [];
-    return { activos, retirados, incorporados, matriculaInicial: activos.length + retirados.length - incorporados.length, rendimiento, riesgo, asistencia, disciplina, socio, pie, talleres, registros, asisDist, promAsis, promCurso, conNotas: promedios.length, convivencia, dia };
+    return { activos, retirados, incorporados, matriculaInicial: activos.length + retirados.length - incorporados.length, rendimiento, riesgo, situacion, asistencia, disciplina, socio, pie, talleres, registros, asisDist, promAsis, promCurso, conNotas: promedios.length, convivencia, dia };
   },
   /** Indicadores de convivencia del curso (sin nombres): tipos de registro, faltas, meses, concentración. */
   convivenciaStats(activos, anio) {
     const enAnio = f => !anio || String(f || '').startsWith(String(anio));
-    const MES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
     const regs = activos.flatMap(s => s.history.filter(h => enAnio(h.date) && !this.isCarta(h) && this.recordCategory(h) !== 'pie').map(h => ({ s, h })));
     const cuenta = arr => Object.entries(arr.reduce((m, x) => { if (x) m[x] = (m[x] || 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
     const porEst = cuenta(regs.map(r => String(r.s.id))).map(x => x[1]);
@@ -134,7 +137,7 @@ Object.assign(app, {
       total: regs.length,
       protocolos: regs.filter(r => r.h.type === PROTOCOLO).length,
       porTipo: cuenta(regs.map(r => r.h.type)).slice(0, 8),
-      porMes: cuenta(regs.map(r => { const m = parseInt(String(r.h.date || '').slice(5, 7), 10); return m ? MES[m - 1] : ''; })),
+      porMes: cuenta(regs.map(r => { const m = parseInt(String(r.h.date || '').slice(5, 7), 10); return m ? capital(MES_ES[m - 1]) : ''; })),
       faltas, anot,
       cartas: activos.reduce((t, s) => t + s.history.filter(h => enAnio(h.date) && this.isCarta(h)).length, 0),
       estudiantesConRegistros: porEst.length,
@@ -145,113 +148,7 @@ Object.assign(app, {
   },
 
   // ---------------- AUTOCOMPLETAR CON DATOS DE LA PLATAFORMA ----------------
-  /** Borrador de texto para una sección, solo con datos registrados en la plataforma. '' si no hay datos. */
-  trAutoText(k, a) {
-    const n = s => this.formatStudentName(s.name);
-    const fuente = `\n(Fuente: datos de la plataforma al ${fmtDate(today())}. Revise y complete antes de guardar.)`;
-    const pct = (x, t) => t ? Math.round(x / t * 100) : 0;
-    const t = {
-      matricula: () => `Matrícula inicial: ${a.matriculaInicial}. Matrícula actual: ${a.activos.length}.` +
-        (a.incorporados.length ? `\nSe incorporaron ${a.incorporados.length}: ${a.incorporados.map(s => `${n(s)} (${fmtDate(s.fechaIngreso)})`).join('; ')}.` : '\nNo se registran incorporaciones.') +
-        (a.retirados.length ? `\nSe retiraron ${a.retirados.length}: ${a.retirados.map(s => `${n(s)} (${fmtDate(s.fechaRetiro)}${s.motivoRetiro ? `, ${s.motivoRetiro}` : ''})`).join('; ')}.` : '\nNo se registran retiros.'),
-      rendimiento: () => {
-        if (!a.rendimiento.length) return '';
-        const criticas = [...a.rendimiento].filter(r => r.bajo).sort((x, y) => pct(y.bajo, y.n) - pct(x.bajo, x.n)).slice(0, 4);
-        const mejores = [...a.rendimiento].sort((x, y) => parseFloat(y.promedio) - parseFloat(x.promedio)).slice(0, 3);
-        return `Promedio general del curso: ${String(a.promCurso).replace('.', ',')} (${a.conNotas} estudiantes con informe de notas).` +
-          (criticas.length ? `\nAsignaturas con más estudiantes bajo 4,0: ${criticas.map(r => `${r.nombre} (${r.bajo} estudiantes, ${pct(r.bajo, r.n)} %)`).join('; ')}.` : '\nNo hay asignaturas con estudiantes bajo 4,0.') +
-          `\nMejores promedios: ${mejores.map(r => `${r.nombre} (${String(r.promedio).replace('.', ',')})`).join('; ')}.`;
-      },
-      riesgo: () => a.riesgo.length ? `${a.riesgo.length} estudiante(s) cumplen criterios de riesgo de repitencia:\n${a.riesgo.map(x => `- ${n(x.s)}: ${x.motivos.join(', ')}.`).join('\n')}` : 'Con los datos actuales, ningún estudiante cumple criterios de riesgo de repitencia.',
-      asistencia: () => `Asistencia promedio del curso: ${a.promAsis} %.` + (a.asistencia.length ? `\n${a.asistencia.length} estudiante(s) bajo 85 %:\n${a.asistencia.map(s => `- ${n(s)}: ${this.asisTexto(s)} (${s.asistencia.inasistencias} inasistencias).`).join('\n')}` : '\nNingún estudiante bajo 85 %.'),
-      disciplina: () => a.disciplina.length ? `Estudiantes que requieren monitoreo:\n${a.disciplina.map(x => `- ${n(x.s)}: ${[x.prot && `${x.prot} protocolo(s)`, x.graves && `${x.graves} falta(s) grave(s) o gravísima(s)`, x.anot && `${x.anot} anotación(es) negativa(s)`].filter(Boolean).join(', ')}.`).join('\n')}` : 'No se registran protocolos, faltas graves ni anotaciones negativas reiteradas.',
-      convivencia: () => { const v = a.convivencia; return v.total ? `Durante el año se registraron ${v.total} intervenciones de convivencia (${v.protocolos} protocolos), que involucran a ${v.estudiantesConRegistros} estudiante(s).${v.estudiantesConRegistros > 3 ? ` El ${v.concentracion} % de los registros se concentra en 3 estudiantes.` : ''}` +
-        `\nTipos más frecuentes: ${v.porTipo.slice(0, 4).map(([t, c]) => `${t} (${c})`).join('; ')}.` + (v.porMes.length ? `\nMeses con más registros: ${v.porMes.slice(0, 3).map(([m, c]) => `${m} (${c})`).join(', ')}.` : '') +
-        `\nFaltas: ${v.faltas.LEVE} leves, ${v.faltas.GRAVE} graves, ${v.faltas['GRAVÍSIMA']} gravísimas. Cartas de compromiso: ${v.cartas}. Anotaciones positivas: ${v.anot.positivas}; negativas: ${v.anot.negativas}.` : 'No se registran intervenciones de convivencia este año.'; },
-      socioemocional: () => a.socio.length ? `Estudiantes con apoyo socioemocional o planes:\n${a.socio.map(x => `- ${n(x.s)}: ${[x.planes.length && x.planes.join(', '), x.apoyos && `${x.apoyos} intervención(es) de apoyo o derivación`].filter(Boolean).join('. ')}.`).join('\n')}` : '',
-      pie: () => a.pie.length ? `${a.pie.length} estudiante(s) con apoyo PIE:\n${a.pie.map(x => `- ${n(x.s)}: ${x.tipos.join(', ') || 'documentos PIE'}; último registro ${fmtDate(x.ultima) || 'sin fecha'}.`).join('\n')}` : '',
-      dia: () => [((a.dia || []).length ? (a.dia || []).map(d => { const c = this.diaCalc(d); const bajas = c.areas.filter(x => x.pct < 60).map(x => x.nombre); return `DIA ${d.asignatura} (${d.periodo}): ${c.areas.map(x => `${x.nombre} ${String(x.pct).replace('.', ',')} %`).join('; ')}.${bajas.length ? `\nÁreas descendidas: ${bajas.join(', ')}.` : ''}${c.apoyo.length ? `\n${c.apoyo.length} estudiante(s) no logran la mitad o más de los indicadores: ${c.apoyo.map(e => e.ficha || e.nombre).join(', ')}.` : ''}`; }).join('\n\n') : ''), this.condTexto ? this.condTexto(a.condiciones) : ''].filter(Boolean).join('\n\n'),
-      talleres: () => a.talleres.length ? `Acciones y talleres de los planes de curso:\n${a.talleres.map(x => `- ${x}`).join('\n')}` : ''
-    }[k];
-    const txt = t ? t() : '';
-    let det = ''; try { det = txt && this.trDetalle ? this.trDetalle(k, a) : ''; } catch (e) { console.warn(e); }
-    return txt ? txt + (det ? `\n\nDetalle adicional (a partir de los registros internos):\n${det}` : '') + fuente : '';
-  },
-  /** Detalles específicos por apartado, sacados de los registros internos y sin repetir las cifras generales. */
-  trDetalle(k, a) {
-    const n = s => this.formatStudentName(s.name), anio = String(State.traspasoAnio || today().slice(0, 4));
-    const L = [], add = x => { if (x) L.push(x); };
-    const cuenta = arr => Object.entries(arr.filter(Boolean).reduce((m, x) => { m[x] = (m[x] || 0) + 1; return m; }, {})).sort((x, y) => y[1] - x[1]);
-    const lista = (c, m = 4) => c.slice(0, m).map(([x, v]) => `${x} (${v})`).join('; ');
-    const enAnio = d => String(d || '').startsWith(anio), MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-    const num = v => { const x = parseFloat(String(v).replace(',', '.')); return isNaN(x) ? null : x; };
-    const regs = a.activos.flatMap(s => (s.history || []).filter(h => enAnio(h.date) && !this.isCarta(h) && this.recordCategory(h) !== 'pie').map(h => ({ s, h })));
-    if (k === 'convivencia') {
-      const sem = [regs.filter(r => String(r.h.date).slice(5, 7) <= '06').length, regs.filter(r => String(r.h.date).slice(5, 7) > '06').length];
-      add(`Distribución por semestre: ${sem[0]} en el primero y ${sem[1]} en el segundo${sem[1] > sem[0] * 1.25 ? ' (aumentaron en el segundo semestre)' : sem[0] > sem[1] * 1.25 ? ' (disminuyeron en el segundo semestre)' : ' (se mantuvieron estables)'}.`);
-      const motivos = cuenta(regs.map(r => String(r.h.entrevista?.motivo || '').trim().replace(/\s+/g, ' ').slice(0, 70)));
-      if (motivos.length) add(`Motivos más repetidos en las entrevistas: ${lista(motivos, 4)}.`);
-      const porEst = cuenta(regs.map(r => String(r.s.id))), con3 = porEst.filter(x => x[1] >= 3);
-      if (porEst.length) add(`${porEst.length} de ${a.activos.length} estudiantes tienen algún registro; ${con3.length} ${con3.length === 1 ? 'tiene' : 'tienen'} 3 o más. ${a.activos.length - porEst.length} ${a.activos.length - porEst.length === 1 ? 'estudiante no tiene' : 'estudiantes no tienen'} ningún registro.`);
-      con3.slice(0, 3).forEach(([id, c]) => { const s = a.activos.find(x => String(x.id) === id); const ts = cuenta(regs.filter(r => String(r.s.id) === id).map(r => r.h.type)); add(`- ${n(s)}: ${c} registros (${lista(ts, 3)}).`); });
-      const ags = regs.flatMap(r => (r.h.agreements || []).filter(x => x && x.text)); const est = cuenta(ags.map(x => this.agreementState(x)));
-      const nm = { si: 'realizados', no: 'no realizados', proceso: 'en proceso', pendiente: 'pendientes' };
-      if (ags.length) add(`Acuerdos tomados: ${ags.length}; ${est.map(([e, c]) => `${c} ${nm[e] || e}`).join(', ')}. Cumplimiento: ${Math.round((est.find(x => x[0] === 'si')?.[1] || 0) / ags.length * 100)} %.`);
-      const fam = regs.filter(r => /apoderado/i.test(r.h.type || '')); if (fam.length) add(`Entrevistas con apoderados: ${fam.length}, con ${new Set(fam.map(r => String(r.s.id))).size} familia(s) distinta(s).`);
-      const lug = cuenta(regs.map(r => String(r.h.entrevista?.lugar || '').trim())); if (lug.length) add(`Lugares donde ocurren las situaciones: ${lista(lug, 3)}.`);
-    }
-    if (k === 'asistencia') {
-      const mes = {}; a.activos.forEach(s => Object.entries(s.inasistenciasMensuales || {}).forEach(([m, v]) => { mes[m] = (mes[m] || 0) + (parseInt(v) || 0); }));
-      const top = Object.entries(mes).filter(x => x[1]).sort((x, y) => y[1] - x[1]).slice(0, 3); if (top.length) add(`Meses con más inasistencias del curso: ${top.map(([m, v]) => `${m} (${v} días en total)`).join('; ')}.`);
-      const lim = a.activos.filter(s => s.asistencia.real >= 85 && s.asistencia.real < 90).sort((x, y) => x.asistencia.real - y.asistencia.real);
-      if (lim.length) add(`En el límite (85 % a 89 %), conviene vigilar: ${lim.slice(0, 8).map(s => `${n(s)} (${s.asistencia.real} %)`).join('; ')}${lim.length > 8 ? ` y ${lim.length - 8} más` : ''}.`);
-      const atr = a.activos.reduce((t, s) => t + (s.asistencia.atrasos || 0), 0), topA = [...a.activos].sort((x, y) => (y.asistencia.atrasos || 0) - (x.asistencia.atrasos || 0)).filter(s => s.asistencia.atrasos).slice(0, 3);
-      if (atr) add(`Atrasos acumulados: ${atr}. Más atrasos: ${topA.map(s => `${n(s)} (${s.asistencia.atrasos})`).join('; ')}.`);
-      const dj = a.activos.reduce((t, s) => t + (s.asistencia.diasJustificados || 0), 0), ina = a.activos.reduce((t, s) => t + (s.asistencia.inasistencias || 0), 0);
-      if (ina) add(`Inasistencias totales: ${ina} días; ${dj} justificados (${Math.round(dj / ina * 100)} %). ${ina - dj} sin justificar.`);
-    }
-    if (k === 'rendimiento') {
-      const ord = [...a.rendimiento].sort((x, y) => parseFloat(x.promedio) - parseFloat(y.promedio));
-      if (ord.length > 2) add(`Brecha entre la asignatura más baja y la más alta: ${ord[0].nombre} (${String(ord[0].promedio).replace('.', ',')}) y ${ord[ord.length - 1].nombre} (${String(ord[ord.length - 1].promedio).replace('.', ',')}).`);
-      const pgs = a.activos.map(s => ({ s, pg: num(((s.calificaciones || {})[anio] || {}).promedioGeneral) })).filter(x => x.pg !== null);
-      if (pgs.length) add(`Por estudiante: ${pgs.filter(x => x.pg >= 6).length} con promedio 6,0 o más; ${pgs.filter(x => x.pg < 5).length} bajo 5,0; ${pgs.filter(x => x.pg < 4).length} bajo 4,0.`);
-      const dos = a.rendimiento.filter(r => r.n && r.bajo / r.n >= 0.25).map(r => `${r.nombre} (${Math.round(r.bajo / r.n * 100)} % bajo 4,0)`); if (dos.length) add(`Asignaturas donde 1 de cada 4 estudiantes o más está bajo 4,0: ${dos.join('; ')}.`);
-    }
-    if (k === 'matricula') {
-      const mot = cuenta(a.retirados.map(s => String(s.motivoRetiro || 'Sin motivo registrado'))); if (mot.length) add(`Motivos de retiro: ${lista(mot, 4)}.`);
-      const mm = (arr, f) => cuenta(arr.map(s => { const m = parseInt(String(s[f] || '').slice(5, 7), 10); return m ? MES[m - 1] : ''; }));
-      const ri = mm(a.retirados, 'fechaRetiro'), inc = mm(a.incorporados, 'fechaIngreso');
-      if (ri.length) add(`Retiros por mes: ${lista(ri, 4)}.`); if (inc.length) add(`Incorporaciones por mes: ${lista(inc, 4)}.`);
-      if (a.matriculaInicial) add(`Variación de matrícula durante el año: ${a.activos.length - a.matriculaInicial >= 0 ? '+' : ''}${a.activos.length - a.matriculaInicial} estudiante(s) (${Math.round((a.activos.length - a.matriculaInicial) / a.matriculaInicial * 100)} %).`);
-    }
-    if (k === 'riesgo') {
-      const mot = cuenta(a.riesgo.flatMap(x => x.motivos.map(m => /^promedio/.test(m) ? 'promedio general bajo 4,0' : /asignaturas? bajo/.test(m) ? 'asignaturas bajo 4,0 (con promedio bajo)' : /^asistencia/.test(m) ? 'asistencia bajo 85 %' : /marcado/.test(m) ? 'marcado en riesgo en su ficha' : 'plan por riesgo de repitencia'))); if (mot.length) add(`Causas más frecuentes: ${lista(mot, 4)}.`);
-      const dobles = a.riesgo.filter(x => x.motivos.length >= 2); if (dobles.length) add(`${dobles.length} estudiante(s) combinan 2 o más causas (prioridad de acompañamiento): ${dobles.slice(0, 6).map(x => n(x.s)).join('; ')}.`);
-    }
-    if (k === 'disciplina') {
-      const fal = cuenta(a.disciplina.flatMap(x => x.s.history.filter(h => enAnio(h.date)).flatMap(h => (h.agreements || []).map(g => g.falta))));
-      if (fal.length) add(`Faltas registradas en estos estudiantes: ${lista(fal, 3)}.`);
-      const sinSeg = a.disciplina.filter(x => !x.s.history.some(h => enAnio(h.date) && (h.agreements || []).some(g => ['si', 'proceso'].includes(this.agreementState(g))))); if (sinSeg.length) add(`Sin acuerdos realizados o en proceso (sin seguimiento visible): ${sinSeg.slice(0, 6).map(x => n(x.s)).join('; ')}.`);
-    }
-    if (k === 'socioemocional') {
-      const pl = cuenta(a.socio.flatMap(x => x.planes)); if (pl.length) add(`Tipos de plan: ${lista(pl, 4)}.`);
-      const der = a.socio.reduce((t, x) => t + x.apoyos, 0); if (der) add(`Intervenciones de apoyo o derivación en total: ${der}.`);
-      add(`Estudiantes con apoyo respecto del curso: ${a.socio.length} de ${a.activos.length} (${Math.round(a.socio.length / a.activos.length * 100)} %).`);
-    }
-    if (k === 'pie') {
-      const ti = cuenta(a.pie.flatMap(x => x.tipos)); if (ti.length) add(`Tipos de informe PIE: ${lista(ti, 4)}.`);
-      const lim = new Date(); lim.setMonth(lim.getMonth() - 6); const viejos = a.pie.filter(x => !x.ultima || new Date(x.ultima) < lim); if (viejos.length) add(`${viejos.length} estudiante(s) sin registro PIE en los últimos 6 meses: ${viejos.slice(0, 6).map(x => n(x.s)).join('; ')}.`);
-      const sin = a.pie.filter(x => !x.docs); if (sin.length) add(`${sin.length} sin documentos PIE cargados (solo informes).`);
-    }
-    if (k === 'dia') {
-      const porAsig = {}; (a.dia || []).filter(d => !['condiciones', 'lector'].includes(d.tipo)).forEach(d => { (porAsig[d.asignatura] = porAsig[d.asignatura] || []).push(d); });
-      Object.entries(porAsig).forEach(([asig, ds]) => {
-        const o = ds.sort((x, y) => DIA_PERIODOS.indexOf(x.periodo) - DIA_PERIODOS.indexOf(y.periodo)), ult = o[o.length - 1]; let c; try { c = this.diaCalc(ult); } catch (e) { return; }
-        const inds = c.areas.flatMap(x => x.sub || []).sort((x, y) => x.pct - y.pct).slice(0, 2); if (inds.length) add(`${asig}: indicadores más bajos: ${inds.map(i => `${i.nombre} (${String(i.pct).replace('.', ',')} %)`).join('; ')}.`);
-        if (o.length > 1) { const c0 = this.diaCalc(o[0]), norm = x => this.normalizarTexto(x); const cam = c.areas.map(x => { const p = c0.areas.find(y => norm(y.nombre) === norm(x.nombre)); return p ? `${x.nombre} ${x.pct - p.pct >= 0 ? '+' : ''}${(x.pct - p.pct).toFixed(1).replace('.', ',')} pts` : ''; }).filter(Boolean); if (cam.length) add(`${asig}: cambio entre ${o[0].periodo} y ${ult.periodo}: ${cam.join('; ')}.`); }
-      });
-    }
-    return L.join('\n');  },
+  // El borrador de cada apartado (trAutoText) está en traspaso-documento.js
   trAutoSections() { const a = State.trData; return TRASPASO_SECCIONES.map(s => s[0]).filter(k => this.canEditTrSection(k) && this.trAutoText(k, a)); },
   autofillTrSection(k, silent = false) {
     const sec = State.trDraft.secciones[k] = State.trDraft.secciones[k] || {};
@@ -262,7 +159,8 @@ Object.assign(app, {
     sec.auto = { fecha: today(), por: State.currentUser.name, revisado: false };
     sec.mod = Date.now();
     if (sec.estado === 'completo') sec.estado = 'pendiente';
-    if (!silent) { toast('Borrador agregado. Revíselo y corrija lo que no corresponda antes de guardar.'); this.renderTraspaso(); icons(); }
+    this.trGuardarPronto(State.trDraft.id);
+    if (!silent) { toast('Borrador agregado. Revíselo y corrija lo que no corresponda.'); this.renderTraspaso(); icons(); }
   },
   openTrAutofill() {
     const ks = this.trAutoSections();
@@ -279,7 +177,7 @@ Object.assign(app, {
         const sel = [...document.querySelectorAll('.tr-auto-k:checked')].map(i => i.value);
         if (!sel.length) { toast('Elija al menos una sección', 'error'); return false; }
         sel.forEach(k => this.autofillTrSection(k, true));
-        toast(`${sel.length} sección(es) con borrador. Revíselas y guarde la ficha.`);
+        toast(`${sel.length} sección(es) con borrador. Revíselas antes de marcarlas como completas.`);
         setTimeout(() => { this.renderTraspaso(); icons(); }, 0);
       }
     });
@@ -292,38 +190,33 @@ Object.assign(app, {
     if (!ok) return;
     const a = State.trData, d = State.trDraft;
     AI.run('Analizando la convivencia del curso', 'La IA propone claves para organizar el curso el próximo año...', async () => {
-      const ctx = this.trIaCtx(a), datos = { curso: State.traspasoCourse, anio: State.traspasoAnio, tema: 'Convivencia escolar del curso', datos_del_tema: this.trIaPaquete('convivencia', a, ctx.cod, false), texto_equipo: this.anonimizar(String(d.secciones.convivencia?.texto || '').slice(0, 1500), a.activos) };
-      const r = await API.call('ai', { motivo: `Análisis de convivencia escolar, ficha de traspaso ${State.traspasoCourse}`, json: true, prompt: `Actúa como encargado(a) de convivencia escolar de un colegio público en Chile, según la Política Nacional de Convivencia Escolar, la Ley N° 20.536 sobre violencia escolar y la Circular N° 482 de la Superintendencia de Educación. Con los datos del curso, propone elementos clave de convivencia para que el equipo diseñe y organice el curso el próximo año. Reglas: usa solo los datos; no inventes casos; no etiquetes a estudiantes (si menciona casos, solo por código); considera el nivel del curso (${State.traspasoCourse}); lenguaje claro y preventivo.${this.trIaReglas(true, 'convivencia escolar (registros de convivencia, tipos de situación, meses con más registros y cuestionario DIA de condiciones); no hable de notas, asistencia ni PIE')}
+      const ctx = this.trIaCtx(a), course = State.traspasoCourse, sig = this.trCursoSig(course), datos = { curso: course, anio: State.traspasoAnio, tema: 'Convivencia escolar del curso', datos_del_tema: this.trIaPaquete('convivencia', a, ctx.cod, false), texto_equipo: this.anonimizar(String(d.secciones.convivencia?.texto || '').slice(0, 1500), a.activos) };
+      const r = await API.call('ai', { motivo: `Análisis de convivencia escolar, ficha de traspaso ${course}`, json: true, prompt: `Actúa como encargado(a) de convivencia escolar de un colegio público en Chile, según la Política Nacional de Convivencia Escolar, la Ley N° 20.536 sobre violencia escolar y la Circular N° 482 de la Superintendencia de Educación. Con los datos del curso, propone elementos clave de convivencia para que el equipo diseñe y organice el curso el próximo año. Reglas: usa solo los datos; no inventes casos; lenguaje claro y preventivo.${this.trIaMarco(course, a)}${this.trIaReglas('convivencia escolar (registros, tipos de situación, meses con más registros y cuestionario DIA de condiciones); no hables de notas, asistencia ni PIE')}
 
-DATOS (JSON): ${JSON.stringify(datos).slice(0, 9000)}
+DATOS (JSON): ${jsonCorto(datos, 8500)}
 
-Devuelve SOLO un JSON: {"clima": "Interpretación del clima de convivencia del curso en 3 a 5 líneas", "patrones": ["Patrones observados en los datos (tipos de situaciones, momentos del año, concentración)"], "claves_organizacion": ["Decisiones concretas para organizar el curso: normas de aula, rutinas, distribución, recreos, trabajo en equipo, roles"], "acciones_preventivas": ["Acciones de convivencia para el primer mes y el año"], "trabajo_con_familias": ["..."], "coordinaciones": ["Con quién coordinar: profesor jefe, inspectoría, dupla psicosocial, PIE, redes"], "alertas": ["Situaciones que requieren seguimiento (personas solo por código)"], "problemas_principales": ["Principales problemas de convivencia (3 a 5)"], "amenazas_si_no_se_actua": ["Qué podría ocurrir si no se toman medidas (3 a 4)"], "meses_criticos": [{"mes": "Mes", "motivo": "Por qué es crítico"}]}` });
-      const rj = this.trIaDecode(r.json || {}, ctx.mapa); rj.meses_criticos = (rj.meses_criticos || []).map(m => typeof m === 'string' ? m : `${m.mes}: ${m.motivo}`); d.convivenciaIA = { ...rj, fecha: today(), por: State.currentUser.name, revisado: false };
+Devuelve SOLO un JSON: {"clima": "Cómo cierra el año la convivencia del curso y qué significa (3 a 5 oraciones)", "patrones": ["Patrones que muestran los datos (2 a 4)"], "problemas_principales": ["Principales problemas (2 a 4)"], "proyeccion": "${sig ? `Qué necesita el grupo para convivir bien en ${sig}` : 'Qué aprende el colegio de este curso'} (2 a 3 oraciones)", "amenazas_si_no_se_actua": ["Consecuencia concreta si no se actúa (2 a 4)"], "meses_criticos": [{"mes": "Mes en español", "motivo": "Por qué"}], "claves_organizacion": [{"accion": "Decisión para organizar el curso", "como": "Cómo hacerla"}], "acciones_preventivas": [{"accion": "Acción formativa", "como": "Cuándo y con quién"}], "trabajo_con_familias": ["..."], "coordinaciones": ["Con quién coordinar y para qué"]}` });
+      const j = this.trIaDecode(r.json || {}, ctx.mapa);
+      d.convivenciaIA = { ...j, texto: this.trConvTexto(j, sig), fecha: today(), por: State.currentUser.name, revisado: false };
       await this.saveTraspaso(true);
       toast('Análisis de convivencia generado. Revíselo antes de usarlo.');
       this.renderTraspaso(); icons();
     });
   },
+  /** Análisis de convivencia como texto con títulos (sirve también para los generados con versiones anteriores). */
+  trConvTexto(ci, sig = this.trCursoSig(State.traspasoCourse)) {
+    if (!ci) return ''; if (ci.texto) return ci.texto;
+    const li = l => (Array.isArray(l) ? l : l ? [l] : []).map(x => typeof x === 'string' ? x : x.mes ? `${capital(mesNombre(x.mes))}: ${x.motivo || ''}` : [x.accion, x.como].filter(Boolean).join(': ')).filter(Boolean).map(x => `• ${x}`).join('\n');
+    return [['Cómo cierra la convivencia del curso', String(ci.clima || '').trim()], ['Patrones que muestran los datos', li(ci.patrones)], ['Principales problemas de convivencia', li(ci.problemas_principales)], ['Situaciones que alertan', li(ci.alertas)], [sig ? `Proyección para ${sig}` : 'Lo que deja este curso', String(ci.proyeccion || '').trim()], ['Amenazas si no se actúa', li(ci.amenazas_si_no_se_actua)], ['Meses más críticos', li(ci.meses_criticos)],
+      ['Claves para organizar el curso', li(ci.claves_organizacion)], ['Acciones preventivas', li(ci.acciones_preventivas)], ['Trabajo con familias', li(ci.trabajo_con_familias)], ['Coordinaciones', li(ci.coordinaciones)]].filter(x => x[1]).map(([t, x]) => `${t}:\n${x}`).join('\n\n');
+  },
   convivenciaIAHtml(ci, can) {
     if (!ci) return '';
-    const ed = can ? 'contenteditable="true" spellcheck="true"' : '', ul = (arr, f) => (arr || []).length ? `<ul class="tr-list">${arr.map((x, i) => `<li ${ed} oninput="State.trDraft.convivenciaIA['${f}'][${i}]=this.innerText">${esc(x)}</li>`).join('')}</ul>` : '<p class="muted small">Sin elementos.</p>';
-    return `<div class="tr-interp tr-interp--conv">
-      <h4>${ico('sparkles')}Análisis de convivencia con IA ${ci.revisado ? chip(`Revisado por ${ci.revisadoPor || ''}`, 'conv', 'check') : chip('Por revisar', 'warn', 'alert-triangle')}</h4>
-      <p ${ed} oninput="State.trDraft.convivenciaIA.clima=this.innerText">${esc(ci.clima || '')}</p>
-      <div class="grid-2">
-        <div><strong>Patrones observados</strong>${ul(ci.patrones, 'patrones')}</div>
-        <div><strong>Claves para organizar el curso</strong>${ul(ci.claves_organizacion, 'claves_organizacion')}</div>
-        <div><strong>Acciones preventivas</strong>${ul(ci.acciones_preventivas, 'acciones_preventivas')}</div>
-        <div><strong>Trabajo con familias</strong>${ul(ci.trabajo_con_familias, 'trabajo_con_familias')}</div>
-        <div><strong>Coordinaciones</strong>${ul(ci.coordinaciones, 'coordinaciones')}</div>
-        <div><strong>Alertas de seguimiento</strong>${ul(ci.alertas, 'alertas')}</div>
-        <div><strong>Principales problemas</strong>${ul(ci.problemas_principales, 'problemas_principales')}</div>
-        <div><strong>Amenazas si no se actúa</strong>${ul(ci.amenazas_si_no_se_actua, 'amenazas_si_no_se_actua')}</div>
-        <div><strong>Meses más críticos</strong>${ul(ci.meses_criticos, 'meses_criticos')}</div>
-      </div>
-      <p class="note">${ico('shield-check')}Interpretación generada con IA el ${fmtDate(ci.fecha)} a partir de datos sin identificar. Puede editar cualquier texto pinchándolo: los cambios se guardan con la ficha. Un profesional debe revisarla antes de usarla.</p>
-      ${can && !ci.revisado ? `<label class="check"><input type="checkbox" onchange="if(this.checked){ State.trDraft.convivenciaIA.revisado=true; State.trDraft.convivenciaIA.revisadoPor=State.currentUser.name; app.saveTraspaso(true).then(()=>{ app.renderTraspaso(); icons(); }); }"><span>Revisé la interpretación y la considero válida para este curso</span></label>` : ''}
-    </div>`;
+    const id = State.trDraft.id, uid = `ia|${id}|convivencia`;
+    return this.trIaCaja({ uid, tono: 'conv', titulo: 'Análisis de convivencia con IA', chipHtml: ci.revisado ? chip(`Revisado por ${ci.revisadoPor || ''}`, 'conv', 'check') : chip('Por revisar', 'warn', 'alert-triangle'),
+      nota: `Generado con IA el ${fmtDate(ci.fecha)} a partir de datos sin identificar${ci.editado ? ' · editado por el equipo' : ''}. Se incluye en el PDF de la ficha. Un profesional debe revisarlo antes de usarlo.`,
+      acciones: this.trIaAcciones(uid, 'convivencia', ci),
+      conf: { can, texto: () => this.trConvTexto(State.trDraft?.convivenciaIA), set: t => { Object.assign(State.trDraft.convivenciaIA, { texto: t, editado: true }); this.trGuardarPronto(id); } } });
   },
 
   // ---------------- ANÁLISIS CON IA EN TODOS LOS APARTADOS ----------------
@@ -331,7 +224,7 @@ Devuelve SOLO un JSON: {"clima": "Interpretación del clima de convivencia del c
     matricula: ['encargado(a) de gestión y matrícula', 'movimiento de matrícula (incorporaciones y retiros), sus causas y lo que implica para organizar el próximo año', 'pie'],
     rendimiento: ['jefe(a) de la unidad técnico-pedagógica', 'SOLO calificaciones: promedios por asignatura, distribución de notas (bajo 4,0 / 4,0-5,9 / 6,0 o más), brechas entre asignaturas y prioridades curriculares; no hable de asistencia ni convivencia', 'obs'],
     dia: ['jefe(a) de la unidad técnico-pedagógica', 'SOLO resultados DIA: logro por asignatura y eje, ejes más descendidos, cambio entre momentos y qué habilidades reforzar; compare con los promedios solo para ver coherencia, y use el cuestionario DIA de condiciones únicamente si trae datos', 'obs'],
-    riesgo: ['jefe(a) técnico y equipo de convivencia', 'riesgo de repitencia: causas más frecuentes, combinación de causas y acompañamiento temprano (Decreto 67)', 'warn'],
+    riesgo: ['jefe(a) técnico y equipo de convivencia', 'promoción y repitencia (Decreto 67): quiénes reprobaron y repiten, quiénes esperan la resolución del consejo, quiénes fueron promovidos y requieren Plan de Acompañamiento Individual, y quiénes siguen en riesgo; causas (separa asistencia de notas) y acompañamiento distinto para quien repite y para quien avanza', 'warn'],
     asistencia: ['inspector(a) general y dupla psicosocial', 'SOLO asistencia: % anual del curso, estudiantes bajo 85 %, días de inasistencia por mes, atrasos, justificación y trabajo con familias; no hable de notas ni convivencia', 'warn'],
     disciplina: ['encargado(a) de convivencia escolar', 'SOLO disciplina: protocolos, faltas graves y anotaciones negativas, su evolución por mes, seguimiento y medidas formativas; no hable de notas ni asistencia', 'proto'],
     socioemocional: ['dupla psicosocial', 'SOLO situación socioemocional y económica: planes y apoyos socioemocionales entregados, intervenciones por mes y el cuestionario DIA de condiciones (dimensión socioemocional/convivencia); redes de apoyo; no hable de notas ni asistencia', 'conv'],
@@ -352,7 +245,7 @@ Devuelve SOLO un JSON: {"clima": "Interpretación del clima de convivencia del c
       matricula: { inicial: a.matriculaInicial, actual: n(a.activos), incorporados: n(a.incorporados), retirados: n(a.retirados), motivos_retiro: cuenta(a.retirados.map(s => s.motivoRetiro || 'Sin motivo registrado')) },
       rendimiento: { promedio_general: a.promCurso, estudiantes_con_notas: a.conNotas, asignaturas: a.rendimiento.map(r => ({ asignatura: r.nombre, promedio: r.promedio, bajo_4: r.bajo, entre_4_y_59: r.medio, sobre_6: r.alto, estudiantes: r.n })) },
       dia: { resultados: diaDatos, condiciones: (a.condiciones || []).map(x => this.condDatosIA ? this.condDatosIA(x) : null).filter(Boolean), promedios_por_asignatura: a.rendimiento.map(r => ({ asignatura: r.nombre, promedio: r.promedio })) },
-      riesgo: { cantidad: n(a.riesgo), causas: cuenta(a.riesgo.flatMap(x => x.motivos.map(m => /^promedio/.test(m) ? 'promedio bajo 4,0' : /asignaturas? bajo/.test(m) ? 'asignaturas bajo 4,0' : /^asistencia/.test(m) ? 'asistencia bajo 85 %' : 'marcado en ficha o con plan'))), con_dos_o_mas_causas: a.riesgo.filter(x => x.motivos.length >= 2).length },
+      riesgo: { cantidad: n(a.riesgo), causas: cuenta(a.riesgo.flatMap(x => x.motivos.map(m => this.trCausa(m)))), con_dos_o_mas_causas: a.riesgo.filter(x => x.motivos.length >= 2).length },
       asistencia: { promedio: a.promAsis, distribucion: a.asisDist, bajo_85: n(a.asistencia), inasistencias_totales: a.activos.reduce((t, s) => t + (s.asistencia.inasistencias || 0), 0), justificadas: a.activos.reduce((t, s) => t + (s.asistencia.diasJustificados || 0), 0), atrasos: a.activos.reduce((t, s) => t + (s.asistencia.atrasos || 0), 0) },
       disciplina: { estudiantes_en_monitoreo: n(a.disciplina), protocolos: a.disciplina.reduce((t, x) => t + x.prot, 0), faltas_graves: a.disciplina.reduce((t, x) => t + x.graves, 0), anotaciones_negativas: a.disciplina.reduce((t, x) => t + x.anot, 0) },
       socioemocional: { estudiantes_con_apoyo: n(a.socio), planes: cuenta(a.socio.flatMap(x => x.planes)), intervenciones_de_apoyo: a.socio.reduce((t, x) => t + x.apoyos, 0) },
@@ -376,20 +269,20 @@ Devuelve SOLO un JSON: {"clima": "Interpretación del clima de convivencia del c
   trIaPaquete(k, a, cod, conEst) {
     const anio = String(State.traspasoAnio || today().slice(0, 4));
     const num = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
-    const MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+    const MES = MES_ES.map(capital);
     const cond = (a.condiciones || []).map(x => this.condDatosIA ? this.condDatosIA(x) : null).filter(Boolean);
     const lim = arr => conEst ? arr.slice(0, 30) : undefined;
     const base = this.trIaDatos(k, a).foco;
     const s = {
       asistencia: () => {
-        const mes = {}; a.activos.forEach(st => Object.entries(st.inasistenciasMensuales || {}).forEach(([m, v]) => { const x = mes[m] = mes[m] || { dias_de_inasistencia_total: 0, estudiantes_con_inasistencias: 0 }; const n = parseInt(v) || 0; x.dias_de_inasistencia_total += n; if (n) x.estudiantes_con_inasistencias++; }));
+        const mes = {}; a.activos.forEach(st => Object.entries(st.inasistenciasMensuales || {}).forEach(([m, v]) => { m = capital(mesNombre(m)); const x = mes[m] = mes[m] || { dias_de_inasistencia_total: 0, estudiantes_con_inasistencias: 0 }; const n = parseInt(v) || 0; x.dias_de_inasistencia_total += n; if (n) x.estudiantes_con_inasistencias++; }));
         Object.values(mes).forEach(x => { x.promedio_dias_por_estudiante = a.activos.length ? +(x.dias_de_inasistencia_total / a.activos.length).toFixed(1) : 0; });
         return { ...base, promedio_asistencia_anual_pct: a.promAsis, dias_de_inasistencia_por_mes: mes, estudiantes_bajo_85: lim(a.asistencia.map(st => ({ codigo: cod(st), asistencia_anual_pct: st.asistencia.real, inasistencias: st.asistencia.inasistencias, justificadas: st.asistencia.diasJustificados || 0, atrasos: st.asistencia.atrasos || 0 }))) };
       },
       rendimiento: () => ({ ...base, estudiantes_con_promedio_bajo: lim(a.activos.map(st => { const r = (st.calificaciones || {})[anio]; if (!r) return null; const pg = num(r.promedioGeneral); if (pg === null || pg >= 4.5) return null; return { codigo: cod(st), promedio_general: pg, asignaturas_bajo_4: (r.asignaturas || []).filter(x => { const f = num(x.valores[x.valores.length - 1]); return f !== null && f < 4; }).length }; }).filter(Boolean)) }),
       dia: () => ({ ...base }),
       aprendizaje: () => ({ ...base, estudiantes_con_senales_sin_pie: lim(a.activos.map(st => { const r = (st.calificaciones || {})[anio]; if (!r || a.pie.some(x => x.s === st)) return null; const pg = num(r.promedioGeneral); const bajas = (r.asignaturas || []).filter(x => { const f = num(x.valores[x.valores.length - 1]); return f !== null && f < 4; }).map(x => x.nombre); if (pg === null || (pg >= 5 && bajas.length < 2)) return null; return { codigo: cod(st), promedio_general: pg, asignaturas_bajo_4: bajas }; }).filter(Boolean)) }),
-      riesgo: () => ({ ...base, estudiantes: lim(a.riesgo.map(x => ({ codigo: cod(x.s), causas: x.motivos.map(m => m.replace(/marcado en riesgo.*|tiene plan.*/, 'marcado en riesgo')) }))) }),
+      riesgo: () => ({ ...base, situacion_final: this.trSituacionDatos(a, conEst ? cod : null), estudiantes_en_riesgo: lim(a.riesgo.map(x => ({ codigo: cod(x.s), causas: x.motivos.map(m => /^(marcado|tiene plan)/.test(m) ? 'ya identificado por el equipo' : m) }))) }),
       disciplina: () => ({ ...base, registros_por_mes: Object.fromEntries((a.convivencia.porMes || []).map(([m, n]) => [m, n])), estudiantes: lim(a.disciplina.map(x => ({ codigo: cod(x.s), protocolos: x.prot, faltas_graves: x.graves, anotaciones_negativas: x.anot }))) }),
       convivencia: () => ({ ...a.convivencia, registros_por_mes: Object.fromEntries((a.convivencia.porMes || []).map(([m, n]) => [m, n])), cuestionario_dia_condiciones_convivencia: cond }),
       socioemocional: () => { const mes = {}; a.socio.forEach(x => x.s.history.filter(h => /socioemocional|derivaci|psicosocial/i.test(h.type || '')).forEach(h => { const dt = new Date(h.date); if (!isNaN(dt)) { const m = MES[dt.getMonth()]; mes[m] = (mes[m] || 0) + 1; } })); return { ...base, intervenciones_de_apoyo_por_mes: mes, cuestionario_dia_condiciones_socioemocional: cond, estudiantes: lim(a.socio.map(x => ({ codigo: cod(x.s), planes: x.planes, intervenciones_de_apoyo: x.apoyos }))) }; },
@@ -405,110 +298,127 @@ Devuelve SOLO un JSON: {"clima": "Interpretación del clima de convivencia del c
     if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, this.trIaDecode(v, mapa)]));
     return typeof x === 'string' ? f(x) : x;
   },
-  /** Instrucciones comunes: proyección, amenazas, meses críticos y problemas de convivencia. */
-  trIaReglas(conv, tema) {
+  /** Instrucciones comunes a los análisis: tema propio, meses, porcentajes y protección de datos. */
+  trIaReglas(tema) {
     return `
-PROYECCIÓN OBLIGATORIA: además del análisis, indica (a) las AMENAZAS o riesgos concretos si el próximo año NO se realizan medidas, (b) los MESES MÁS CRÍTICOS y el motivo de cada uno, usando SOLO los datos por mes de ESTE tema ("dias_de_inasistencia_por_mes", "registros_por_mes", "intervenciones_de_apoyo_por_mes", "retiros_por_mes") (si el tema no trae datos mensuales, usa el calendario escolar chileno —marzo adaptación y normas, mayo-junio cierre de semestre y frío, agosto-septiembre fiestas y cansancio, noviembre-diciembre cierre— y aclara que es una estimación)${conv ? ', y (c) los PRINCIPALES PROBLEMAS de convivencia que muestran los datos' : ''}.
-ESPECIFICIDAD: este apartado trata SOLO de ${tema || 'su propio tema'}. Analice únicamente con los datos de ese tema y razone como especialista de ese ámbito: no repita cifras ni conclusiones que pertenecen a otros apartados (asistencia, notas, convivencia, etc.), salvo una referencia de una línea cuando sea imprescindible para explicar una causa. Dos apartados distintos no pueden terminar diciendo lo mismo.
-PORCENTAJES: el % de asistencia es anual (por estudiante o promedio del curso). Los datos por mes de asistencia son DÍAS de inasistencia, no porcentajes: no los convierta en % ni confunda inasistencia con asistencia (a más días de inasistencia, MENOR asistencia).
-PROTECCIÓN DE DATOS (Ley 21.719 de Chile): los estudiantes vienen como códigos (E01, E02...). Si corresponde mencionarlos, hágalo SOLO con su código exacto, sin inventar nombres ni datos personales.`;
-  },
-  trIaExtraTexto(j, conv) {
-    const li = arr => (arr || []).map(x => `• ${x}`).join('\n');
-    const mes = (j.meses_criticos || []).map(m => typeof m === 'string' ? m : `${m.mes}: ${m.motivo}`);
-    return [(j.amenazas_si_no_se_actua || []).length ? `Amenazas si no se realizan medidas:\n${li(j.amenazas_si_no_se_actua)}` : '', mes.length ? `Meses más críticos:\n${li(mes)}` : '', conv && (j.problemas_principales || []).length ? `Principales problemas de convivencia:\n${li(j.problemas_principales)}` : ''].filter(Boolean);
+TEMA: este apartado trata SOLO de ${tema || 'su propio tema'}. No repitas cifras ni conclusiones de otros apartados, salvo una referencia breve si explica una causa.
+COHERENCIA: cada conclusión y recomendación debe desprenderse de un dato entregado. Distingue causas: a quien falta mucho no se le ayuda con más tareas, y a quien asiste y no aprende no se le ayuda con más llamados por asistencia. Las amenazas son consecuencias concretas para los estudiantes, no frases generales.
+MESES: usa los datos por mes de este tema; si no trae, usa el calendario escolar chileno (marzo adaptación, mayo-junio cierre de semestre y frío, agosto-septiembre cansancio y fiestas, noviembre-diciembre cierre) y aclara que es una estimación. Escribe los meses en español.
+PORCENTAJES: el % de asistencia es anual; los datos mensuales son DÍAS de inasistencia (más días es MENOS asistencia): no los conviertas en %.
+PROTECCIÓN DE DATOS (Ley 21.719 de Chile): los estudiantes vienen como códigos (E01, E02...). Si corresponde mencionarlos, usa solo el código exacto; no inventes nombres ni etiquetes; sin diagnósticos clínicos.`;
   },
   async analyzeTrSection(k) {
     if (!AI.ready()) return;
     const cfg = this.TR_IA[k]; if (!cfg) return;
-    const titulo = TRASPASO_SECCIONES.find(s => s[0] === k)[1];
-    const ok = await this.iaConsent(`Indicadores agregados del curso ${esc(State.traspasoCourse)} para el apartado «${esc(titulo)}» (cantidades, promedios y porcentajes), más los textos escritos por el equipo en la ficha, sin nombres, RUN ni datos de contacto.`);
+    const titulo = TRASPASO_SECCIONES.find(s => s[0] === k)[1], course = State.traspasoCourse;
+    const ok = await this.iaConsent(`Indicadores del curso ${esc(course)} para el apartado «${esc(titulo)}» (cantidades, promedios y porcentajes), más los textos escritos por el equipo en la ficha, sin nombres, RUN ni datos de contacto.`);
     if (!ok) return;
-    const a = State.trData, d = State.trDraft, an = x => this.anonimizar(String(x || '').slice(0, 1200), a.activos);
-    const otros = Object.fromEntries(Object.entries(d.secciones || {}).filter(([kk, v]) => kk !== k && v && (v.texto || '').trim()).map(([kk, v]) => [kk, an(v.texto)]));
-    const ctx = this.trIaCtx(a), CONV = ['convivencia', 'disciplina', 'socioemocional'].includes(k);
-    const datos = { curso: State.traspasoCourse, anio: State.traspasoAnio, tema: titulo, datos_del_tema: this.trIaPaquete(k, a, ctx.cod, true), texto_de_este_apartado_escrito_por_el_equipo: an(d.secciones?.[k]?.texto), ...(k === 'otros' ? { otros_apartados_del_equipo: otros } : {}) };
+    const a = State.trData, d = State.trDraft, an = x => this.anonimizar(String(x || '').slice(0, 1000), a.activos.concat(a.retirados));
+    const otros = Object.fromEntries(Object.entries(d.secciones || {}).filter(([kk, v]) => kk !== k && v && (v.texto || '').trim()).map(([kk, v]) => [kk, an(v.texto).slice(0, 450)]));
+    const ctx = this.trIaCtx(a), CONV = ['disciplina', 'socioemocional'].includes(k), sig = this.trCursoSig(course);
+    const datos = { curso: course, anio: State.traspasoAnio, tema: titulo, datos_del_tema: this.trIaPaquete(k, a, ctx.cod, true), texto_de_este_apartado_escrito_por_el_equipo: an(d.secciones?.[k]?.texto), ...(k === 'otros' ? { otros_apartados_del_equipo: otros } : {}) };
     AI.run(`Analizando: ${titulo}`, 'La IA interpreta los datos del curso...', async () => {
-      const r = await API.call('ai', { motivo: `Análisis de «${titulo}», ficha de traspaso ${State.traspasoCourse}`, json: true, prompt: `Actúa como ${cfg[0]} de un colegio público en Chile. Analiza el apartado «${titulo}» de la ficha de traspaso del curso ${State.traspasoCourse}, para que el equipo que reciba al curso el próximo año tenga un diagnóstico claro. Enfoque: ${cfg[1]}.
-Reglas: usa SOLO los datos entregados (no inventes cifras ni casos); no repitas la tabla de cifras que ya se ve en la ficha: interpreta con criterio propio de este ámbito, señala causas probables y relaciones entre datos; no etiquetes a estudiantes (si debe mencionar casos, solo por código); considera el nivel del curso; lenguaje claro, profesional y propositivo. Si faltan datos, dilo en una línea y no rellenes.${this.trIaReglas(CONV, titulo)}
+      const r = await API.call('ai', { motivo: `Análisis de «${titulo}», ficha de traspaso ${course}`, json: true, prompt: `Actúa como ${cfg[0]} de un colegio público en Chile. Analiza el apartado «${titulo}» de la ficha de traspaso del curso ${course}, para el equipo que recibirá al curso. Enfoque: ${cfg[1]}.
+Reglas: usa SOLO los datos entregados (no inventes cifras ni casos); no repitas las cifras que ya se ven en la ficha: interpreta, señala causas probables y qué implican para aprender; lenguaje claro, profesional y propositivo. Si faltan datos, dilo en una línea y no rellenes.${this.trIaMarco(course, a)}${this.trIaReglas(titulo)}
 
-DATOS (JSON): ${JSON.stringify(datos).slice(0, 11000)}
+DATOS (JSON): ${jsonCorto(datos, 9500)}
 
-Devuelve SOLO un JSON: {"analisis": "Interpretación en 4 a 6 líneas", "puntos_clave": ["Hallazgos específicos que se deducen de los datos (3 a 5)"], "amenazas_si_no_se_actua": ["Qué podría ocurrir si no se toman medidas (3 a 4)"], "meses_criticos": [{"mes": "Nombre del mes", "motivo": "Por qué es crítico"}], ${CONV ? '"problemas_principales": ["Principales problemas de convivencia (3 a 5)"], ' : ''}"recomendaciones": ["Acciones concretas para el próximo año (3 a 5)"]}` });
-      const j = this.trIaDecode(r.json || {}, ctx.mapa), li = arr => (arr || []).map(x => `• ${x}`).join('\n');
-      const texto = [j.analisis || '', (j.puntos_clave || []).length ? `Puntos clave:\n${li(j.puntos_clave)}` : '', ...this.trIaExtraTexto(j, CONV), (j.recomendaciones || []).length ? `Recomendaciones para el próximo año:\n${li(j.recomendaciones)}` : ''].filter(Boolean).join('\n\n');
+${this.trIaFormato(CONV, sig)}` });
+      const j = this.trIaDecode(r.json || {}, ctx.mapa), texto = this.trIaTexto(j, CONV, sig);
+      if (!texto) throw new Error('La IA no devolvió un análisis. Inténtelo nuevamente.');
       d.iaSecciones = d.iaSecciones || {}; d.iaSecciones[k] = { texto, fecha: today(), por: State.currentUser.name, revisado: false };
       await this.saveTraspaso(true);
       toast('Análisis generado. Revíselo y edítelo antes de usarlo.');
       this.renderTraspaso(); icons();
     });
   },
+  /** Formato común de respuesta: cierre del año, proyección, amenazas, meses y recomendaciones. */
+  trIaFormato(conv, sig) {
+    return `Devuelve SOLO un JSON: {"cierre": "Cómo termina el curso en este tema y qué significa (3 a 5 oraciones)", "puntos_clave": ["Hallazgos que se deducen de los datos (3 a 5)"], ${conv ? '"problemas_principales": ["Principales problemas de convivencia (2 a 4)"], ' : ''}"proyeccion": "${sig ? `Qué necesita el grupo al llegar a ${sig} y qué necesitan quienes repiten, si los hay (2 a 4 oraciones)` : 'Qué aprende el colegio de este curso (2 a 3 oraciones)'}", "amenazas_si_no_se_actua": ["Consecuencia concreta para los estudiantes si no se actúa (2 a 4)"], "meses_criticos": [{"mes": "Nombre del mes en español", "motivo": "Por qué es crítico"}], "recomendaciones": [{"accion": "Qué hacer (frase breve)", "como": "Cómo, quién, cuándo y cómo se sabrá que resultó"}]}. Entre 3 y 5 recomendaciones.`;
+  },
+  trIaAcciones(uid, k, x) {
+    return `<button type="button" class="btn btn--sm" onclick="app.wdAbrir(${jsq(uid)})">${ico('pen-line')}Editar análisis</button><button type="button" class="btn btn--sm" onclick="app.trIaInsertar('${k}')">${ico('corner-down-left')}Pasar al texto del apartado</button><button type="button" class="btn btn--sm btn--ghost" onclick="app.trIaQuitar('${k}')">${ico('x')}Descartar</button>${x.revisado ? '' : `<label class="check"><input type="checkbox" onchange="if(this.checked) app.trIaRevisado('${k}')"><span>Revisé el análisis y lo considero válido para este curso</span></label>`}`;
+  },
   trIaHtml(k, d, can) {
     const x = d.iaSecciones?.[k]; if (!x) return '';
-    const tone = (this.TR_IA[k] || [])[2] || 'obs';
-    return `<div class="tr-interp tr-interp--ia" style="border-left-color:var(--tone-${tone}-ink);background:var(--tone-${tone}-soft)">
-      <h4 style="color:var(--tone-${tone}-ink)">${ico('sparkles')}Análisis con IA ${x.revisado ? chip(`Revisado por ${x.revisadoPor || ''}`, 'conv', 'check') : chip('Por revisar', 'warn', 'alert-triangle')}</h4>
-      <textarea class="input tr-ia-text" rows="9" ${can ? '' : 'readonly'} aria-label="Análisis con IA, editable" oninput="State.trDraft.iaSecciones['${k}'].texto=this.value; State.trDraft.iaSecciones['${k}'].editado=true; this.style.height='auto'; this.style.height=this.scrollHeight+'px'">${esc(x.texto)}</textarea>
-      <p class="note">${ico('shield-check')}Generado con IA el ${fmtDate(x.fecha)} a partir de datos del curso sin identificar${x.editado ? ' · editado por el equipo' : ''}. Puede corregirlo libremente: lo que escriba aquí se guarda con la ficha. Un profesional debe revisarlo antes de usarlo.</p>
-      ${can ? `<div class="row-actions"><button type="button" class="btn btn--sm" onclick="app.trIaInsertar('${k}')">${ico('corner-down-left')}Agregar al texto del apartado</button>${x.revisado ? '' : `<label class="check"><input type="checkbox" onchange="if(this.checked){ State.trDraft.iaSecciones['${k}'].revisado=true; State.trDraft.iaSecciones['${k}'].revisadoPor=State.currentUser.name; app.saveTraspaso(true).then(()=>{ app.renderTraspaso(); icons(); }); }"><span>Revisé el análisis y lo considero válido para este curso</span></label>`}</div>` : ''}
-    </div>`;
+    const uid = `ia|${d.id}|${k}`;
+    return this.trIaCaja({ uid, tono: (this.TR_IA[k] || [])[2] || 'obs', titulo: 'Análisis con IA', chipHtml: x.revisado ? chip(`Revisado por ${x.revisadoPor || ''}`, 'conv', 'check') : chip('Por revisar', 'warn', 'alert-triangle'),
+      nota: `Generado con IA el ${fmtDate(x.fecha)} a partir de datos del curso sin identificar${x.editado ? ' · editado por el equipo' : ''}. Se incluye en el PDF de la ficha. Un profesional debe revisarlo antes de usarlo.`,
+      acciones: this.trIaAcciones(uid, k, x),
+      conf: { can, texto: () => State.trDraft?.iaSecciones?.[k]?.texto, set: t => { Object.assign(State.trDraft.iaSecciones[k], { texto: t, editado: true }); this.trGuardarPronto(d.id); } } });
   },
+  trIaRef(k) { return k === 'convivencia' ? State.trDraft?.convivenciaIA : State.trDraft?.iaSecciones?.[k]; },
+  trIaRevisado(k) { const x = this.trIaRef(k); if (!x) return; x.revisado = true; x.revisadoPor = State.currentUser.name; this.saveTraspaso(true).then(() => { this.renderTraspaso(); icons(); }).catch(() => {}); },
+  trIaBorrar(k) { if (k === 'convivencia') delete State.trDraft.convivenciaIA; else delete State.trDraft.iaSecciones[k]; },
+  trIaQuitar(k) { if (!window.confirm('¿Descartar este análisis de la IA?')) return; this.trIaBorrar(k); this.saveTraspaso(true).catch(() => {}); this.renderTraspaso(); icons(); },
   trIaInsertar(k) {
-    const x = State.trDraft.iaSecciones?.[k]; if (!x) return;
-    const sec = State.trDraft.secciones[k] = State.trDraft.secciones[k] || {};
-    sec.texto = sec.texto && sec.texto.trim() ? `${sec.texto.trim()}\n\nAnálisis:\n${x.texto}` : x.texto; sec.mod = Date.now();
+    const x = this.trIaRef(k); if (!x) return;
+    const sec = this.trSec(State.trDraft, k), texto = k === 'convivencia' ? this.trConvTexto(x) : x.texto;
+    sec.texto = sec.texto && sec.texto.trim() ? `${sec.texto.trim()}\n\n${texto}` : texto; sec.mod = Date.now();
     if (sec.estado === 'completo') sec.estado = 'pendiente';
-    delete State.trDraft.iaSecciones[k];
-    toast('Agregado al texto del apartado. Guarde la ficha.'); this.renderTraspaso(); icons();
+    this.trIaBorrar(k); this.saveTraspaso(true).catch(() => {});
+    toast('Quedó como texto del apartado y se guardó.'); this.renderTraspaso(); icons();
   },
 
   // ---- IA para las observaciones docentes (trayectoria, fortalezas, desafíos, focos) ----
   async trdIA(id, k) {
     if (!AI.ready()) return;
     const d = this.trDoc(id), def = TR_DOCENTE.find(x => x[0] === k); if (!def) return;
-    const [, titulo, , ayuda, tipo, ambito] = def, ped = ambito === 'ped';
-    const ok = await this.iaConsent(`Indicadores agregados del curso ${esc(d.course)} (${ped ? 'rendimiento, DIA, asistencia y riesgo' : 'convivencia, disciplina y apoyos socioemocionales'}) y los textos de la ficha, sin nombres, RUN ni datos de contacto.`);
+    const [, titulo, , ayuda, tipo, ambito] = def, ped = ambito === 'ped', lista = tipo === 'lista';
+    const ok = await this.iaConsent(`Indicadores del curso ${esc(d.course)} (${ped ? 'rendimiento, DIA, asistencia y riesgo' : 'convivencia, disciplina y apoyos socioemocionales'}) y los textos de la ficha, sin nombres, RUN ni datos de contacto.`);
     if (!ok) return;
     const a = this.computeTraspaso(d.course, d.anio), prev = State.trData, prevCourse = State.traspasoCourse, prevAnio = State.traspasoAnio;
     State.trData = a; State.traspasoCourse = d.course; State.traspasoAnio = d.anio;
-    const ctx = this.trIaCtx(a), foco = /^foco_/.test(k);
-    let base; try { const temas = ped ? ['rendimiento', 'dia', 'asistencia', 'riesgo', 'pie'] : ['convivencia', 'disciplina', 'socioemocional']; base = Object.fromEntries(temas.map(x => [x, this.trIaPaquete(x, a, ctx.cod, foco)])); } finally { State.trData = prev; State.traspasoCourse = prevCourse; State.traspasoAnio = prevAnio; }
-    const an = x => this.anonimizar(String(x || '').slice(0, 1200), a.activos);
-    const otros = Object.fromEntries(Object.entries(d.secciones || {}).filter(([kk, v]) => kk !== k && v && String(v.texto || '').trim()).map(([kk, v]) => [kk, an(v.texto)]));
-    const datos = { curso: d.course, anio: d.anio, apartado: titulo, ambito: ped ? 'pedagógico' : 'convivencia y clima', datos_por_tema: base, texto_actual: an(d.secciones?.[k]?.texto), textos_del_equipo_en_el_ambito: Object.fromEntries(Object.entries(otros).filter(([kk]) => { const o = TR_DOCENTE.find(y => y[0] === kk); return o ? o[5] === ambito : ped ? ['rendimiento', 'dia', 'riesgo', 'asistencia', 'pie', 'aprendizaje', 'ritmo'].includes(kk) : ['convivencia', 'disciplina', 'socioemocional'].includes(kk); })) };
-    const lista = tipo === 'lista';
+    const ctx = this.trIaCtx(a), sig = this.trCursoSig(d.course);
+    let base; try { const temas = ped ? ['rendimiento', 'dia', 'asistencia', 'riesgo', 'pie'] : ['convivencia', 'disciplina', 'socioemocional']; base = Object.fromEntries(temas.map(x => [x, this.trIaPaquete(x, a, ctx.cod, lista)])); } finally { State.trData = prev; State.traspasoCourse = prevCourse; State.traspasoAnio = prevAnio; }
+    const an = x => this.anonimizar(String(x || '').slice(0, 700), a.activos.concat(a.retirados));
+    const delAmbito = kk => { const o = TR_DOCENTE.find(y => y[0] === kk); return o ? o[5] === ambito : ped ? ['rendimiento', 'dia', 'riesgo', 'asistencia', 'pie', 'aprendizaje', 'ritmo'].includes(kk) : ['convivencia', 'disciplina', 'socioemocional'].includes(kk); };
+    const datos = { curso: d.course, anio: d.anio, apartado: titulo, ambito: ped ? 'pedagógico' : 'convivencia y clima', datos_por_tema: base, texto_actual: an(d.secciones?.[k]?.texto), textos_del_equipo_en_el_ambito: Object.fromEntries(Object.entries(d.secciones || {}).filter(([kk, v]) => kk !== k && delAmbito(kk) && v && String(v.texto || '').trim()).map(([kk, v]) => [kk, an(v.texto)])) };
+    // Cada apartado pide lo suyo: la trayectoria no lleva amenazas y los desafíos sí
+    const pide = {
+      tray: ['Redacta en 2 párrafos breves cómo comenzó, qué cambió durante el año y cómo termina el curso.', '"puntos_clave": ["Avances y hechos que marcaron el año (3 a 4)"], "proyeccion": "Con qué llega el grupo al próximo nivel (2 a 3 oraciones)"'],
+      fort: ['Redacta en 1 párrafo las fortalezas reales que muestran los datos y los textos, y por qué sirven para aprender.', '"puntos_clave": ["Fortalezas concretas, cada una con el dato u observación que la respalda (3 a 5)"], "recomendaciones": [{"accion": "Cómo aprovechar esa fortaleza el próximo año", "como": "Pasos concretos en el aula"}]'],
+      des: ['Redacta en 1 párrafo los desafíos prioritarios que quedan para el próximo equipo y sus causas probables.', `"puntos_clave": ["Desafíos en orden de prioridad, con el dato que los respalda (3 a 5)"], ${ped ? '' : '"problemas_principales": ["Principales problemas de convivencia (2 a 4)"], '}"amenazas_si_no_se_actua": ["Consecuencia concreta para los estudiantes si no se trabaja (2 a 4)"], "meses_criticos": [{"mes": "Mes", "motivo": "Por qué"}], "recomendaciones": [{"accion": "Qué hacer", "como": "Quién, cuándo y cómo se sabrá que resultó"}]`],
+      foco: ['Explica en 1 párrafo con qué criterio se elige a los estudiantes. Propón a quiénes focalizar usando SOLO los códigos (E01, E02...) que vienen en los datos.', '"estudiantes": [{"codigo": "E01", "motivo": "Motivo con sus datos y apoyo sugerido, en una frase respetuosa"}], "recomendaciones": [{"accion": "Apoyo común", "como": "Cómo organizarlo"}]']
+    }[k.split('_')[0]];
     AI.run(`Completando: ${titulo}`, 'La IA redacta un borrador con los datos del curso...', async () => {
-      const r = await API.call('ai', { motivo: `Borrador de «${titulo}», ficha de traspaso ${d.course}`, json: true, prompt: `Actúa como ${ped ? 'jefe(a) técnico-pedagógico' : 'encargado(a) de convivencia escolar'} de un colegio público en Chile. Redacta un borrador para el apartado «${titulo}» (${ayuda}) de la ficha de traspaso del curso ${d.course}, que el profesor(a) jefe revisará y corregirá.
-${lista ? 'Propone a qué estudiantes focalizar usando SOLO sus códigos (E01, E02...) de "estudiantes" dentro de "datos_por_tema", con el motivo de cada uno basado en sus datos (asistencia, notas, registros, apoyos) y el apoyo sugerido; agrega además los criterios generales.' : 'Redacta en primera persona plural ("el curso...") y en 1 o 2 párrafos breves, concretos y utilizables.'}
-Reglas: usa SOLO los datos entregados y los textos del equipo; no inventes cifras ni casos; no uses nombres; combina los datos con tu análisis profesional (${ped ? 'calificaciones, DIA, asistencia, riesgo, PIE' : 'convivencia, disciplina, apoyos socioemocionales'}); si faltan datos dilo en una línea.${this.trIaReglas(!ped, ped ? 'el ámbito pedagógico (notas, DIA, riesgo de repitencia, asistencia, PIE) tal como pide este apartado' : 'convivencia y clima de aula (registros de convivencia, disciplina, apoyos socioemocionales y DIA de condiciones)')}
-${/^(des_|fort_|foco_)/.test(k) ? 'En este apartado de PROYECCIÓN, las amenazas y los meses críticos son la parte central del borrador.' : ''}
+      const r = await API.call('ai', { motivo: `Borrador de «${titulo}», ficha de traspaso ${d.course}`, json: true, prompt: `Actúa como ${ped ? 'jefe(a) técnico-pedagógico' : 'encargado(a) de convivencia escolar'} de un colegio público en Chile. Redacta un borrador para el apartado «${titulo}» (${ayuda}) de la ficha de traspaso del curso ${d.course}, que el profesor(a) jefe revisará y corregirá. ${pide[0]}
+Reglas: usa SOLO los datos entregados y los textos del equipo; no inventes cifras ni casos; explica qué significan los datos en vez de repetirlos; si faltan datos dilo en una línea.${this.trIaMarco(d.course, a)}${this.trIaReglas(ped ? 'el ámbito pedagógico (notas, DIA, riesgo de repitencia, asistencia, PIE)' : 'convivencia y clima de aula (registros, disciplina, apoyos socioemocionales y DIA de condiciones)')}
 
-DATOS (JSON): ${JSON.stringify(datos).slice(0, 11000)}
+DATOS (JSON): ${jsonCorto(datos, 9500)}
 
-Devuelve SOLO un JSON: {"texto": "Borrador redactado", "puntos": ["3 a 4 ideas clave en que se basa"], "amenazas_si_no_se_actua": ["Qué podría ocurrir si no se toman medidas (2 a 4)"], "meses_criticos": [{"mes": "Nombre del mes", "motivo": "Por qué es crítico"}]${ped ? '' : ', "problemas_principales": ["Principales problemas de convivencia (3 a 5)"]'}}` });
+Devuelve SOLO un JSON: {"texto": "Borrador redactado", ${pide[1]}}` });
+      const cods = (r.json?.estudiantes || []).filter(x => ctx.mapa[String(x.codigo)]).map(x => { const s = ctx.mapa[String(x.codigo)]; return { id: String(s.id), nombre: this.formatStudentName(s.name), motivo: this.trIaDecode(String(x.motivo || ''), ctx.mapa) }; });
       const j = this.trIaDecode(r.json || {}, ctx.mapa), s = this.trSec(d, k);
-      const texto = [j.texto || '', (j.puntos || []).length ? `Ideas clave:\n${j.puntos.map(x => `• ${x}`).join('\n')}` : '', ...this.trIaExtraTexto(j, !ped)].filter(Boolean).join('\n\n');
-      s.ia = { texto, fecha: today(), por: State.currentUser.name }; s.mod = Date.now();
+      const texto = [String(j.texto || '').trim(), this.trIaTexto({ ...j, cierre: '', analisis: '', texto: '' }, !ped, sig)].filter(Boolean).join('\n\n');
+      if (!texto) throw new Error('La IA no devolvió un borrador. Inténtelo nuevamente.');
+      s.ia = { texto, ...(cods.length ? { estudiantes: cods } : {}), fecha: today(), por: State.currentUser.name }; s.mod = Date.now();
       await this.trdGuardar(id, true);
       toast('Borrador con IA generado. Revíselo y edítelo antes de usarlo.');
       this.trdRefrescar(id);
     });
   },
   trdIAHtml(d, k, can) {
-    const s = d.secciones[k]; const x = s?.ia; if (!x) return '';
-    const id = jsq(d.id), lista = TR_DOCENTE.find(y => y[0] === k)?.[4] === 'lista', ped = TR_DOCENTE.find(y => y[0] === k)?.[5] === 'ped', tone = ped ? 'obs' : 'conv';
-    return `<div class="tr-interp tr-interp--ia" style="border-left-color:var(--tone-${tone}-ink);background:var(--tone-${tone}-soft)">
-      <h4 style="color:var(--tone-${tone}-ink)">${ico('sparkles')}Borrador con IA ${chip('Por revisar', 'warn', 'alert-triangle')}</h4>
-      <textarea class="input tr-ia-text" rows="7" ${can ? '' : 'readonly'} aria-label="Borrador con IA, editable" oninput="app.trdSet(${id}, '${k}', 'ia', Object.assign({}, app.trSec(app.trDoc(${id}), '${k}').ia, {texto: this.value, editado: true}))">${esc(x.texto)}</textarea>
-      <p class="note">${ico('shield-check')}Generado con IA el ${fmtDate(x.fecha)} con datos del curso sin identificar${x.editado ? ' · editado' : ''}. ${lista ? 'Use estos criterios para elegir a los estudiantes. ' : ''}Edítelo libremente; un profesional debe revisarlo.</p>
-      ${can && !lista ? `<div class="row-actions"><button type="button" class="btn btn--sm" onclick="app.trdIAInsertar(${id}, '${k}')">${ico('corner-down-left')}Agregar al texto del apartado</button></div>` : ''}
-    </div>`;
+    const x = d.secciones[k]?.ia; if (!x || !x.texto) return '';
+    const def = TR_DOCENTE.find(y => y[0] === k), id = d.id, uid = `docia|${id}|${k}`, lista = def?.[4] === 'lista', nEst = (x.estudiantes || []).length;
+    return this.trIaCaja({ uid, tono: def?.[5] === 'ped' ? 'obs' : 'conv', titulo: 'Borrador con IA', chipHtml: chip('Por revisar', 'warn', 'alert-triangle'),
+      nota: `Generado con IA el ${fmtDate(x.fecha)} con datos del curso sin identificar${x.editado ? ' · editado por el equipo' : ''}. Un profesional debe revisarlo antes de usarlo.`,
+      acciones: `${lista ? (nEst ? `<button type="button" class="btn btn--sm btn--primary" onclick="app.trdIAEstudiantes(${jsq(id)}, '${k}')">${ico('user-plus')}Agregar ${nEst} estudiante${nEst === 1 ? '' : 's'} a la lista</button>` : '') : `<button type="button" class="btn btn--sm btn--primary" onclick="app.trdIAInsertar(${jsq(id)}, '${k}')">${ico('check')}Usar como texto del apartado</button>`}<button type="button" class="btn btn--sm" onclick="app.wdAbrir(${jsq(uid)})">${ico('pen-line')}Editar borrador</button><button type="button" class="btn btn--sm btn--ghost" onclick="app.trdIAQuitar(${jsq(id)}, '${k}')">${ico('x')}Descartar</button>`,
+      conf: { can, texto: () => this.trDoc(id)?.secciones?.[k]?.ia?.texto, set: t => { const s = this.trSec(this.trDoc(id), k); this.trdSet(id, k, 'ia', { ...(s.ia || {}), texto: t, editado: true }); } } });
   },
   trdIAInsertar(id, k) {
-    const s = this.trSec(this.trDoc(id), k); if (!s.ia) return;
+    const s = this.trSec(this.trDoc(id), k); if (!s.ia?.texto) return;
     s.texto = String(s.texto || '').trim() ? `${s.texto.trim()}\n\n${s.ia.texto}` : s.ia.texto; s.mod = Date.now();
-    delete s.ia; this.trdGuardar(id, true).catch(() => {}); toast('Agregado al texto. Revíselo y marque la sección cuando esté lista.'); this.trdRefrescar(id);
+    delete s.ia; if (s.estado === 'completo') s.estado = 'pendiente'; this.trdGuardar(id, true).catch(() => {}); toast('Listo: quedó como texto del apartado. Revíselo y márquelo cuando esté completo.'); this.trdRefrescar(id);
   },
+  /** Suma a la lista los estudiantes que propuso la IA (sin repetir). */
+  trdIAEstudiantes(id, k) {
+    const s = this.trSec(this.trDoc(id), k), ya = s.estudiantes || [], nuevos = (s.ia?.estudiantes || []).filter(e => !ya.some(x => sameId(x.id, e.id)));
+    if (!nuevos.length) return toast('Esos estudiantes ya están en la lista');
+    s.estudiantes = [...ya, ...nuevos]; s.ninguno = false; s.mod = Date.now(); s.texto = s.estudiantes.map(e => `- ${e.nombre}${e.motivo ? `: ${e.motivo}` : ''}`).join('\n');
+    this.trdGuardar(id, true).catch(() => {}); toast(`${nuevos.length} estudiante(s) agregados. Revise a quiénes corresponde focalizar.`); this.trdRefrescar(id);
+  },
+  trdIAQuitar(id, k) { if (!window.confirm('¿Descartar este borrador de la IA?')) return; const s = this.trSec(this.trDoc(id), k); delete s.ia; s.mod = Date.now(); this.trdGuardar(id, true).catch(() => {}); this.trdRefrescar(id); },
 
   // ---------------- PANTALLA ----------------
   renderTraspaso() {
@@ -535,13 +445,13 @@ Devuelve SOLO un JSON: {"texto": "Borrador redactado", "puntos": ["3 a 4 ideas c
         <div class="table-wrap"><table class="table table--dense"><thead><tr><th>Asignatura</th><th class="t-num">Bajo 4,0</th><th class="t-num">%</th><th class="t-num">4,0 a 5,9</th><th class="t-num">%</th><th class="t-num">6,0 o más</th><th class="t-num">%</th><th class="t-num">Promedio</th></tr></thead><tbody>
         ${a.rendimiento.map(r => { const p = v => r.n ? Math.round(v / r.n * 100) : 0; return `<tr><td>${esc(r.nombre)}</td><td class="t-num num" ${r.bajo ? 'data-level="high"' : ''}>${r.bajo}</td><td class="t-num num">${p(r.bajo)}</td><td class="t-num num">${r.medio}</td><td class="t-num num">${p(r.medio)}</td><td class="t-num num">${r.alto}</td><td class="t-num num">${p(r.alto)}</td><td class="t-num"><strong class="num">${String(r.promedio).replace('.', ',')}</strong></td></tr>`; }).join('')}</tbody></table></div>`
         : `<p class="muted small">Aún no hay notas ${esc(State.traspasoAnio)} cargadas para este curso. Use "Cargar notas (PDF)" en el curso.</p>`,
-      riesgo: lista(a.riesgo, x => `<li>${nombre(x.s)} <span class="muted small">${esc(x.motivos.join(', '))}</span></li>`, 'Ningún estudiante cumple los criterios de riesgo con los datos actuales.'),
+      riesgo: (() => { const x = a.situacion, ya = new Set([...x.reprobados, ...x.promovidos, ...x.pendientes].map(y => String(y.s.id))), otros = a.riesgo.filter(y => !ya.has(String(y.s.id))); return this.trSituacionHtml(a) + (otros.length || !ya.size ? `<h4>${ya.size ? 'En riesgo, aunque cumplen los requisitos' : 'En riesgo de repitencia'}</h4>${lista(otros, y => `<li>${nombre(y.s)} <span class="muted small">${esc(y.motivos.join(', '))}</span></li>`, 'Ningún estudiante cumple los criterios de riesgo con los datos actuales.')}` : ''); })(),
       asistencia: lista(a.asistencia, s => `<li>${nombre(s)} <span class="muted small">${this.asisTexto(s)} · ${s.asistencia.inasistencias} inasistencias</span></li>`, 'Ningún estudiante bajo 85 % de asistencia.'),
       disciplina: lista(a.disciplina, x => `<li>${nombre(x.s)} <span class="muted small">${[x.prot && `${x.prot} protocolo(s)`, x.graves && `${x.graves} falta(s) grave(s) o gravísima(s)`, x.anot && `${x.anot} anotación(es) negativa(s)`].filter(Boolean).join(', ')}</span></li>`, 'Sin protocolos, faltas graves ni anotaciones negativas reiteradas.'),
       socioemocional: lista(a.socio, x => `<li>${nombre(x.s)} <span class="muted small">${[x.planes.length && x.planes.join(', '), x.apoyos && `${x.apoyos} intervención(es) de apoyo o derivación`].filter(Boolean).join('. ')}</span></li>`, 'Sin planes ni apoyos socioemocionales registrados.'),
       pie: lista(a.pie, x => `<li>${nombre(x.s)} <span class="muted small">${esc(x.tipos.join(', ') || 'Documentos PIE')}. ${x.ambitos} estrategia(s), ${x.docs} documento(s). Último registro: ${fmtDate(x.ultima) || '-'}</span></li>`, 'Sin estudiantes PIE con planes o documentos cargados.'),
       aprendizaje: '',
-      ritmo: `${fieldHtml('Evaluación del ritmo de trabajo', `<select class="input" ${this.canEditTrSection('ritmo') ? '' : 'disabled'} onchange="State.trDraft.ritmo=this.value">${options(RITMO_OPCIONES, d.ritmo || '')}</select>`)}`,
+      ritmo: `${fieldHtml('Evaluación del ritmo de trabajo', `<select class="input" ${this.canEditTrSection('ritmo') ? '' : 'disabled'} onchange="app.trRitmo(this.value)">${options(RITMO_OPCIONES, d.ritmo || '')}</select>`)}`,
       dia: (this.condChipsHtml ? this.condChipsHtml(a.condiciones) : '') + ((a.dia || []).length ? (a.dia || []).map(d => { const c = this.diaCalc(d); return `<div class="tr-dia"><h4>${ico('bar-chart-3')}${esc(d.asignatura)} · ${esc(d.periodo)}</h4><div class="chips">${c.areas.map(x => `<span class="dia-pct" data-level="${x.pct < 50 ? 'bajo' : x.pct < 75 ? 'medio' : 'alto'}">${esc(x.nombre)}: ${String(x.pct).replace('.', ',')} %</span>`).join(' ')}</div>${c.apoyo.length ? `<p class="muted small">${c.apoyo.length} estudiante(s) requieren apoyo: ${c.apoyo.map(e => esc(e.ficha || e.nombre)).join(', ')}.</p>` : ''}</div>`; }).join('') + `<button type="button" class="btn btn--sm" onclick="app.openDia(${jsq(State.traspasoCourse)})">${ico('external-link')}Ver Resultados DIA del curso</button>` : `<p class="muted small">Este curso no tiene informes DIA ${esc(State.traspasoAnio)} cargados (no todos los cursos rinden el DIA en todas las asignaturas). Si los tiene, <button type="button" class="link-btn" onclick="app.openDia(${jsq(State.traspasoCourse)})">cárguelos en Resultados DIA</button>.</p>`),
       talleres: lista(a.talleres, t => `<li>${esc(t)}</li>`, 'No hay acciones de planes de curso registradas este año.'),
       convivencia: (v => `<div class="stats stats--4">
@@ -600,18 +510,20 @@ Devuelve SOLO un JSON: {"texto": "Borrador redactado", "puntos": ["3 a 4 ideas c
   traspasoSectionHtml(k, titulo, icon, ayuda, autoHtml, d) {
     const sec = d.secciones[k] || {};
     const as = d.asignaciones[k];
-    const can = this.canEditTrSection(k);
+    const can = this.canEditTrSection(k) && !State.verAnio && !d.anioArchivo;
     const manage = this.canManageTraspaso();
     const users = State.users.filter(u => !u.eliminado && u.active !== false).sort((a, b) => a.name.localeCompare(b.name));
-    return `<section class="panel tr-section" data-done="${sec.estado === 'completo'}">
+    const esConv = k === 'convivencia', conIA = esConv ? d.convivenciaIA : d.iaSecciones?.[k], id = d.id;
+    return `<section class="panel tr-section" data-k="${k}" data-done="${sec.estado === 'completo'}">
       <div class="panel__head"><h2>${ico(icon)}${titulo}</h2>
-        <div class="row-actions">${sec.auto && !sec.auto.revisado ? chip('Por revisar', 'warn', 'alert-triangle') : ''}${as ? chip(`Asignado a ${as.userName}`, 'obs', 'user-check') : ''}${sec.estado === 'completo' ? chip('Completo', 'conv', 'check') : chip('Pendiente', 'warn')}</div></div>
+        <div class="row-actions">${sec.auto && !sec.auto.revisado ? chip('Por revisar', 'warn', 'alert-triangle') : ''}${as ? chip(`Asignado a ${as.userName}`, 'obs', 'user-check') : ''}${this.trEstadoChip(d, k)}</div></div>
       ${autoHtml ? `<div class="tr-auto">${autoHtml}</div>` : ''}
-      ${k === 'convivencia' ? this.convivenciaIAHtml(d.convivenciaIA, can) : this.trIaHtml(k, d, can)}
-      ${sec.auto && !sec.auto.revisado ? `<p class="tr-review">${ico('alert-triangle')}<span>Texto autocompletado el ${fmtDate(sec.auto.fecha)} con datos de la plataforma: <strong>revise que la información sea correcta y esté completa</strong> antes de dar la sección por completa.</span></p>` : ''}
-      ${d.analisis?.interpretaciones?.[k] && !d.iaSecciones?.[k] && !(k === 'convivencia' && d.convivenciaIA) ? `<div class="tr-interp"><h4>${ico('sparkles')}Interpretación con IA</h4>${this.trInterpHtml(d.analisis.interpretaciones[k])}</div>` : ''}
-      ${fieldHtml(ayuda, `<textarea class="input" rows="3" ${can ? '' : 'readonly'} placeholder="${can ? 'Escriba aquí los antecedentes...' : 'Solo lectura'}" oninput="const s=(State.trDraft.secciones['${k}'] = State.trDraft.secciones['${k}'] || {}); s.texto=this.value; s.mod=Date.now()">${esc(sec.texto || '')}</textarea>`)}
-      ${can ? `<div class="row-actions">${this.trAutoText(k, State.trData) ? `<button type="button" class="btn btn--sm" onclick="app.autofillTrSection('${k}')">${ico('wand-2')}Autocompletar con datos de la plataforma</button>` : ''}${k === 'convivencia' ? `<button type="button" class="btn btn--sm btn--ia" onclick="app.analyzeConvivenciaAI()">${ico('sparkles')}${d.convivenciaIA ? 'Volver a analizar con IA' : 'Analizar convivencia con IA'}</button>` : `<button type="button" class="btn btn--sm btn--ia" onclick="app.analyzeTrSection('${k}')">${ico('sparkles')}${d.iaSecciones?.[k] ? 'Volver a analizar con IA' : 'Completar con IA'}</button>`}</div>` : ''}
+      ${esConv ? this.convivenciaIAHtml(d.convivenciaIA, can) : this.trIaHtml(k, d, can)}
+      ${sec.auto && !sec.auto.revisado ? `<p class="tr-review">${ico('alert-triangle')}<span>Texto propuesto el ${fmtDate(sec.auto.fecha)} con datos de la plataforma: <strong>revise que la información sea correcta y esté completa</strong> antes de dar la sección por completa.</span></p>` : ''}
+      ${d.analisis?.interpretaciones?.[k] && !conIA ? `<div class="tr-interp"><h4>${ico('sparkles')}Interpretación con IA</h4>${this.trInterpHtml(mesesES(d.analisis.interpretaciones[k]))}</div>` : ''}
+      <div class="tr-escrito"><p class="muted small">${esc(ayuda)}</p>
+      ${this.wdHtml(`sec|${id}|${k}`, { texto: () => this.trDoc(id)?.secciones?.[k]?.texto, set: t => this.trdSet(id, k, 'texto', t), can, guia: k, iaTxt: conIA ? 'Volver a analizar con IA' : 'Con IA', ph: 'Escriba aquí los antecedentes...',
+        ia: esConv ? 'app.analyzeConvivenciaAI()' : this.TR_IA[k] ? `app.analyzeTrSection('${k}')` : '', datos: can && this.trAutoText(k, State.trData) ? `app.autofillTrSection('${k}')` : '' })}</div>
       ${sec.actualizado ? `<p class="note">Actualizado el ${fmtDate(sec.actualizado)} por ${esc(sec.por || '')}.</p>` : ''}
       <div class="form-foot">
         ${manage ? `<div class="row-field tr-assign"><select class="input" id="tr-asg-${k}" aria-label="Asignar ${titulo}"><option value="">Asignar a un funcionario...</option>${options(users.map(u => [u.id, `${u.name} (${u.role})`]), as?.userId)}</select><button type="button" class="btn btn--sm" onclick="app.assignTrSection('${k}')">${ico('send')}Asignar y avisar</button></div>` : '<span></span>'}
@@ -644,9 +556,12 @@ Devuelve SOLO un JSON: {"texto": "Borrador redactado", "puntos": ["3 a 4 ideas c
     Object.values(d.secciones).forEach(s => { if (s.texto !== undefined && !s.por) { s.por = State.currentUser.name; s.actualizado = today(); } });
     try {
       await DB.save('traspasos', JSON.parse(JSON.stringify(d)));
-      if (!silent) toast('Ficha de traspaso guardada');
+      this.trAvanceVivo(d.id);
+      if (!silent) toast(`Ficha de traspaso guardada. Avance: ${this.trAvance(d).pct}%`);
     } catch (e) { toast(e.message, 'error'); throw e; }
   },
+  /** Ritmo de trabajo del curso: se guarda al elegirlo. */
+  trRitmo(v) { const d = State.trDraft; d.ritmo = v; this.trSec(d, 'ritmo').mod = Date.now(); this.trAvanceVivo(d.id); this.trGuardarPronto(d.id); },
   async toggleTrDone(k) {
     const s = State.trDraft.secciones[k] = State.trDraft.secciones[k] || {};
     if (s.estado !== 'completo' && s.auto && !s.auto.revisado) {
@@ -656,6 +571,7 @@ Devuelve SOLO un JSON: {"texto": "Borrador redactado", "puntos": ["3 a 4 ideas c
         onOk: async () => { if (!el('tr-revise').checked) { toast('Marque la casilla para confirmar la revisión', 'error'); return false; } Object.assign(s.auto, { revisado: true, revisadoPor: State.currentUser.name, fechaRevision: today() }); ui.close(); await this.toggleTrDone(k); } });
       return;
     }
+    if (s.estado !== 'completo' && this.trEstado(State.trDraft, k) === 'vacio' && !window.confirm('Esta sección no tiene texto ni análisis. ¿Marcarla como completa solo con los datos automáticos?')) return;
     s.estado = s.estado === 'completo' ? 'pendiente' : 'completo';
     s.actualizado = today(); s.por = State.currentUser.name; s.mod = Date.now();
     await this.saveTraspaso(true).catch(() => {});

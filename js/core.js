@@ -413,6 +413,7 @@ const Demo = {
       case 'archivarDocumentos': { const ids = (p.ids || []).filter(id => { const e = this.db.evidences.find(x => sameId(x.id, id)); if (e) e.archivado = true; return !!e; }); return { archivados: ids.length, errores: [], ids }; }
       case 'iaClaves': return { keys: (this.keys = this.keys || []).map((k, i) => ({ ...k, label: k.label || `Clave ${i + 1}`, usos: 0, estado: 'disponible' })) };
       case 'iaClaveAgregar': { this.keys = this.keys || []; if (!/^gsk_/.test(p.key)) throw new Error('La clave no parece una API Key de Groq (debe comenzar con gsk_).'); this.keys.push({ id: 'k' + Date.now(), label: p.label, fin: p.key.slice(-4), added: today() }); return { total: this.keys.length }; }
+      case 'iaClaveProbar': return { ok: true, estado: 'disponible' };
       case 'iaClaveQuitar': this.keys = (this.keys || []).filter(k => k.id !== p.id); return { total: this.keys.length };
       case 'notificarAsignacion': return { enviado: (this.db.users.find(x => sameId(x.id, p.userId)) || {}).email || 'sin correo' };
       case 'getAudit': return { rows: [...(this.audit || [])].reverse(), total: (this.audit || []).length };

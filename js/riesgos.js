@@ -102,63 +102,70 @@ Object.assign(app, {
       </section>`;
     icons();
   },
+  /** Editar o ver un riesgo: se ve como ficha ordenada y el formulario se abre solo si se pide. */
+  rkEditar(k, i, on) { const e = State.rkEd = State.rkEd || {}; if (on) e[`${State.rkDraft.id}|${k}|${i}`] = true; else delete e[`${State.rkDraft.id}|${k}|${i}`]; this.renderCourseRisk(); },
   riskSectionHtml(k, titulo, icon, tone, d, can) {
     const list = d[k];
-    const ro = can ? '' : 'readonly';
-    const card = (r, i) => {
+    const form = (r, i) => {
       const nv = NIVELES_RIESGO.find(n => n[0] === r.nivel) || NIVELES_RIESGO[1];
-      const set = f => `oninput="app.rkSet('${k}', ${i}, '${f}', this.value)"`;
+      const set = f => `oninput="app.rkSet('${k}', ${i}, '${f}', this.value)"`, ta = (l, f, rows) => fieldHtml(l, `<textarea class="input" rows="${rows}" ${set(f)}>${esc(r[f] || '')}</textarea>`);
       return `<article class="rk-card" data-level="${nv[0]}">
         <div class="rk-card__head">
-          <input class="input rk-title" ${ro} value="${esc(r.titulo || '')}" placeholder="Riesgo (por ejemplo: aumento de inasistencias en el segundo semestre)" aria-label="Riesgo" ${set('titulo')}>
-          <select class="input" ${can ? '' : 'disabled'} aria-label="Nivel del riesgo" onchange="app.rkSet('${k}', ${i}, 'nivel', this.value); app.renderCourseRisk()">${options(NIVELES_RIESGO.map(n => [n[0], `Nivel ${n[1].toLowerCase()}`]), nv[0])}</select>
-          ${can ? `<button type="button" class="icon-btn icon-btn--danger" title="Quitar riesgo" aria-label="Quitar riesgo" onclick="app.rkRemove('${k}', ${i})">${ico('trash-2')}</button>` : ''}
+          <input class="input rk-title" value="${esc(r.titulo || '')}" placeholder="Riesgo (puede dejarlo vacío: la IA propone el título)" aria-label="Riesgo" ${set('titulo')}>
+          <select class="input" aria-label="Nivel del riesgo" onchange="app.rkSet('${k}', ${i}, 'nivel', this.value); app.rkSet('${k}', ${i}, 'nivelEditado', true); app.renderCourseRisk()">${options(NIVELES_RIESGO.map(n => [n[0], `Nivel ${n[1].toLowerCase()}`]), nv[0])}</select>
         </div>
+        ${ta('Antecedentes', 'evidencia', 4)}
+        <div class="grid-2">${ta('Amenaza si no se actúa', 'amenaza', 4)}${ta('Meses más críticos y motivo', 'meses', 4)}</div>
+        ${ta('Medidas preventivas', 'medidas', 6)}
         <div class="grid-2">
-          ${fieldHtml('Antecedentes en la plataforma', `<textarea class="input" rows="3" ${ro} ${set('evidencia')}>${esc(r.evidencia || '')}</textarea>`)}
-          ${fieldHtml('Medidas preventivas', `<textarea class="input" rows="3" ${ro} ${set('medidas')}>${esc(r.medidas || '')}</textarea>`)}
+          ${fieldHtml('Responsable', `<input class="input" value="${esc(r.responsable || '')}" placeholder="Profesor jefe, UTP, convivencia, PIE..." ${set('responsable')}>`)}
+          ${fieldHtml('Seguimiento', `<input class="input" value="${esc(r.seguimiento || '')}" placeholder="Mensual, al cierre de cada unidad..." ${set('seguimiento')}>`)}
         </div>
-        <div class="grid-2">
-          ${fieldHtml('Amenaza si no se realizan medidas', `<textarea class="input" rows="2" ${ro} ${set('amenaza')}>${esc(r.amenaza || '')}</textarea>`)}
-          ${fieldHtml('Meses más críticos y motivo', `<textarea class="input" rows="2" ${ro} ${set('meses')}>${esc(r.meses || '')}</textarea>`)}
-        </div>
-        <div class="grid-2">
-          ${fieldHtml('Responsable', `<input class="input" ${ro} value="${esc(r.responsable || '')}" placeholder="Profesor jefe, UTP, convivencia, PIE..." ${set('responsable')}>`)}
-          ${fieldHtml('Seguimiento', `<input class="input" ${ro} value="${esc(r.seguimiento || '')}" placeholder="Mensual, al cierre de cada unidad..." ${set('seguimiento')}>`)}
-        </div>
-        ${can ? `<div class="row-actions"><button type="button" class="btn btn--sm btn--ia" onclick="app.rkIA('${k}', ${i})">${ico('sparkles')}Completar con IA lo que falta</button>${r.ia || r.auto ? chip(r.ia ? 'Propuesta con IA' : 'Con datos de la plataforma', 'warn', 'alert-triangle') : ''}</div>` : ''}
+        <div class="row-actions"><button type="button" class="btn btn--sm btn--primary" onclick="app.rkEditar('${k}', ${i}, false)">${ico('check')}Listo</button><button type="button" class="btn btn--sm btn--ia" onclick="app.rkIA('${k}', ${i})">${ico('sparkles')}Completar con IA lo que falta</button><button type="button" class="btn btn--sm btn--ghost" onclick="app.rkRemove('${k}', ${i})">${ico('trash-2')}Quitar</button></div>
+      </article>`;
+    };
+    const ficha = (r, i) => {
+      const nv = NIVELES_RIESGO.find(n => n[0] === r.nivel) || NIVELES_RIESGO[1];
+      const falta = ['titulo', 'evidencia', 'medidas', 'amenaza', 'meses', 'responsable', 'seguimiento'].some(f => !String(r[f] || '').trim());
+      const caja = (t, f) => String(r[f] || '').trim() ? this.trTarjeta(t, this.trParse(mesesES(r[f]))) : '';
+      return `<article class="rk-card rk-card--ver" data-level="${nv[0]}">
+        <div class="rk-card__head"><h3>${esc(r.titulo || 'Riesgo sin título')}</h3>${chip(`Nivel ${nv[1].toLowerCase()}`, nv[2], 'gauge')}${r.ia || r.auto ? chip(r.ia ? 'Propuesta con IA' : 'Con datos de la plataforma', 'neutral') : ''}</div>
+        <div class="tr-tjs">${caja('Antecedentes', 'evidencia')}${caja('Amenaza si no se actúa', 'amenaza')}${caja('Meses más críticos', 'meses')}${caja('Recomendaciones: medidas preventivas', 'medidas')}</div>
+        ${r.responsable || r.seguimiento ? `<p class="rk-pie">${r.responsable ? `<span>${ico('user-check')}<strong>Responsable:</strong> ${esc(r.responsable)}</span>` : ''}${r.seguimiento ? `<span>${ico('repeat')}<strong>Seguimiento:</strong> ${esc(mesesES(r.seguimiento))}</span>` : ''}</p>` : ''}
+        ${can ? `<div class="row-actions"><button type="button" class="btn btn--sm" onclick="app.rkEditar('${k}', ${i}, true)">${ico('pen-line')}Editar</button>${falta ? `<button type="button" class="btn btn--sm btn--ia" onclick="app.rkIA('${k}', ${i})">${ico('sparkles')}Completar con IA lo que falta</button>` : `<button type="button" class="btn btn--sm btn--ia" onclick="app.rkIA('${k}', ${i}, true)">${ico('sparkles')}Mejorar con IA</button>`}<button type="button" class="btn btn--sm btn--ghost" onclick="app.rkRemove('${k}', ${i})">${ico('trash-2')}Quitar</button></div>` : ''}
       </article>`;
     };
     return `<section class="panel rk-section" data-tone="${tone}">
-      <div class="panel__head"><h2>${ico(icon)}${titulo} (${list.length})</h2>${can ? `<button class="btn btn--sm" onclick="app.rkAdd('${k}')">${ico('plus')}Agregar riesgo</button>` : ''}</div>
-      ${list.length ? `<div class="stack">${list.map(card).join('')}</div>` : empty(icon, can ? 'Sin riesgos registrados. Genérelos con IA o agréguelos manualmente.' : 'Sin riesgos registrados.', tone)}
+      <div class="panel__head"><h2>${ico(icon)}${titulo} (${list.length})</h2>${can ? `<div class="row-actions"><button class="btn btn--sm" onclick="app.rkAdd('${k}')">${ico('pen-line')}Escribir un riesgo</button><button class="btn btn--sm btn--ia" onclick="app.rkIA('${k}')">${ico('sparkles')}Agregar riesgo con IA</button></div>` : ''}</div>
+      ${list.length ? `<div class="stack">${list.map((r, i) => can && (State.rkEd || {})[`${d.id}|${k}|${i}`] ? form(r, i) : ficha(r, i)).join('')}</div>` : empty(icon, can ? 'Sin riesgos registrados. La IA puede proponerlos completos, o puede escribirlos.' : 'Sin riesgos registrados.', tone)}
     </section>`;
   },
   rkSet(k, i, f, v) { State.rkDraft[k][i][f] = v; },
-  rkAdd(k) { State.rkDraft[k].push({ titulo: '', nivel: 'medio', evidencia: '', medidas: '', amenaza: '', meses: '', responsable: '', seguimiento: '' }); this.renderCourseRisk(); },
+  rkAdd(k) { State.rkDraft[k].push({ titulo: '', nivel: 'medio', evidencia: '', medidas: '', amenaza: '', meses: '', responsable: '', seguimiento: '' }); this.rkEditar(k, State.rkDraft[k].length - 1, true); },
   /** Ejecuta fn con el año del curso de riesgos como año de la ficha (los paquetes de datos lo leen de ahí). */
   rkConAnio(fn) { const p = State.traspasoAnio, pc = State.traspasoCourse; State.traspasoAnio = State.riskAnio; State.traspasoCourse = State.riskCourse; try { return fn(); } finally { State.traspasoAnio = p; State.traspasoCourse = pc; } },
   /** Riesgos armados solo con los datos de la plataforma (sin IA): se pueden editar y luego mejorar con IA. */
   rkAutoData() {
     const d = State.rkDraft, a = State.rkData, n = a.activos.length || 1, pc = (x, t) => t ? Math.round(x / t * 100) : 0;
-    const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
     const nv = (v, alto, medio) => v >= alto ? 'alto' : v >= medio ? 'medio' : 'bajo';
-    const mesIna = {}; a.activos.forEach(s => Object.entries(s.inasistenciasMensuales || {}).forEach(([m, v]) => { mesIna[m] = (mesIna[m] || 0) + (parseInt(v) || 0); }));
+    const mesIna = {}; a.activos.forEach(s => Object.entries(s.inasistenciasMensuales || {}).forEach(([m, v]) => { m = mesNombre(m); mesIna[m] = (mesIna[m] || 0) + (parseInt(v) || 0); }));
     const topIna = Object.entries(mesIna).filter(x => x[1]).sort((x, y) => y[1] - x[1]).slice(0, 3);
-    const topReg = (a.convivencia.porMes || []).slice(0, 3);
+    const topReg = (a.convivencia.porMes || []).slice(0, 3).map(([m, c]) => [mesNombre(m), c]);
+    const st = a.situacion, resuelto = [st.reprobados.length && `${st.reprobados.length} reprobaron y repiten`, st.pendientes.length && `${st.pendientes.length} no cumplen los requisitos y esperan la resolución del consejo`, st.promovidos.length && `${st.promovidos.length} fueron promovidos por el consejo y requieren PAI`].filter(Boolean);
     const ac = [], cv = [];
     const crit = a.rendimiento.filter(r => r.n && r.bajo / r.n >= 0.25).sort((x, y) => y.bajo / y.n - x.bajo / x.n);
-    if (crit.length) ac.push({ titulo: `Rendimiento descendido en ${crit.slice(0, 3).map(r => r.nombre).join(', ')}`, nivel: nv(Math.max(...crit.map(r => r.bajo / r.n)), 0.4, 0.25), evidencia: crit.slice(0, 4).map(r => `${r.nombre}: ${r.bajo} de ${r.n} estudiantes bajo 4,0 (${pc(r.bajo, r.n)} %), promedio ${String(r.promedio).replace('.', ',')}`).join('; ') + '.', medidas: 'Reforzamiento focalizado en las asignaturas descendidas, evaluaciones formativas cada unidad, trabajo coordinado con PIE y tutorías entre pares.', amenaza: 'Aumento de reprobación y de repitencia, y brechas que se acumulan en el curso siguiente.', meses: 'Cierre de cada semestre (junio y noviembre-diciembre), cuando se consolidan las notas.', responsable: 'UTP y docentes de asignatura', seguimiento: 'Al cierre de cada unidad', auto: true });
-    if (a.riesgo.length) ac.push({ titulo: 'Estudiantes en riesgo de repitencia', nivel: nv(pc(a.riesgo.length, n), 20, 8), evidencia: `${a.riesgo.length} de ${a.activos.length} estudiantes (${pc(a.riesgo.length, n)} %) cumplen criterios de riesgo (promedio o asignaturas bajo 4,0, asistencia bajo 85 % o marcados en su ficha); ${a.riesgo.filter(x => x.motivos.length >= 2).length} presentan dos o más causas.`, medidas: 'Plan de acompañamiento individual desde marzo, citación temprana de apoderados, evaluación diversificada (Decreto 67) y revisión en consejo de curso cada mes.', amenaza: 'Repitencia y mayor riesgo de abandono escolar en estos estudiantes.', meses: 'Abril-mayo (primeras notas) y octubre-noviembre (decisión de promoción).', responsable: 'Profesor jefe y UTP', seguimiento: 'Mensual', auto: true });
-    if (a.asistencia.length || a.asisDist.entre) ac.push({ titulo: 'Inasistencia y ausentismo', nivel: nv(a.asistencia.length / n * 100, 15, 5), evidencia: `Asistencia promedio ${a.promAsis} %; ${a.asistencia.length} estudiante(s) bajo 85 % y ${a.asisDist.entre} entre 85 % y 89 %.${topIna.length ? ` Mayor cantidad de días de inasistencia: ${topIna.map(([m, v]) => `${m} (${v} días)`).join(', ')}.` : ''}`, medidas: 'Revisión semanal de asistencia, contacto el mismo día con la familia, justificación oportuna y derivación a dupla psicosocial si persiste.', amenaza: 'Los estudiantes bajo 85 % no cumplen el requisito de promoción y pierden aprendizajes acumulativos.', meses: topIna.length ? topIna.map(([m]) => m).join(', ') + ': meses con más días de inasistencia.' : 'Marzo (adaptación), junio-julio (frío y vacaciones de invierno) y noviembre (cierre).', responsable: 'Inspectoría y profesor jefe', seguimiento: 'Semanal', auto: true });
+    if (crit.length) ac.push({ titulo: `Rendimiento descendido en ${crit.slice(0, 3).map(r => r.nombre).join(', ')}`, nivel: nv(Math.max(...crit.map(r => r.bajo / r.n)), 0.4, 0.25), evidencia: crit.slice(0, 4).map(r => `• ${r.nombre}: ${r.bajo} de ${r.n} estudiantes bajo 4,0 (${pc(r.bajo, r.n)} %), promedio ${String(r.promedio).replace('.', ',')}`).join('\n'), medidas: '• Revisar en equipo qué se está enseñando y evaluando: si reprueba 1 de cada 4 o más, no basta con reforzar a algunos.\n• Plantear cada unidad desde una situación real que obligue a usar lo aprendido y explicarlo.\n• Evaluar con productos y pauta conocida, con retroalimentación y una oportunidad de mejorar.\n• Tutorías entre pares y apoyo PIE en el aula para quienes más lo necesitan.', amenaza: '• Más estudiantes reprueban y repiten.\n• Las brechas se acumulan y el curso siguiente comienza sin la base necesaria.', meses: '• Junio: cierre del primer semestre.\n• Noviembre: últimas evaluaciones y promedios finales.', responsable: 'UTP y docentes de asignatura', seguimiento: 'Al cierre de cada unidad', auto: true });
+    if (a.riesgo.length) ac.push({ titulo: 'Reprobación y riesgo de repitencia', nivel: nv(pc(a.riesgo.length, n), 20, 8), evidencia: `${a.riesgo.length} de ${a.activos.length} estudiantes (${pc(a.riesgo.length, n)} %) requieren atención por su promoción; ${a.riesgo.filter(x => x.motivos.length >= 2).length} presentan dos o más causas.${resuelto.length ? `\nSituación final:\n${resuelto.map(x => `• ${x}`).join('\n')}` : ''}`, medidas: '• Conversar con cada estudiante y su familia sobre qué le dificulta y qué le resulta.\n• Plan de acompañamiento con pocas metas, un adulto de referencia y revisión mensual.\n• Separar causas: apoyo pedagógico si son las notas; trabajo con la familia si es la asistencia.\n• Evaluación diversificada (Decreto 67) para que muestren lo que sí saben hacer.', amenaza: '• Repitencia y pérdida de confianza en sus capacidades.\n• Mayor riesgo de abandono escolar.', meses: '• Abril y mayo: primeras notas, cuando todavía se puede corregir.\n• Octubre y noviembre: cierre y decisión de promoción.', responsable: 'Profesor(a) jefe y UTP', seguimiento: 'Mensual', auto: true });
+    if (a.asistencia.length || a.asisDist.entre) ac.push({ titulo: 'Inasistencia y ausentismo', nivel: nv(a.asistencia.length / n * 100, 15, 5), evidencia: `Asistencia promedio ${a.promAsis} %; ${a.asistencia.length} estudiante(s) bajo 85 % y ${a.asisDist.entre} entre 85 % y 89 %.${topIna.length ? `\nMeses con más días de inasistencia:\n${topIna.map(([m, v]) => `• ${capital(m)}: ${v} días entre todo el curso`).join('\n')}` : ''}`, medidas: '• Contactar a la familia el mismo día, para saber qué pasó y ofrecer ayuda antes que advertir.\n• Revisar la asistencia cada semana y acordar una acción según la causa (salud, transporte, desmotivación).\n• Dar a cada estudiante un rol que el curso necesite: que su ausencia se note y su regreso se valore.\n• Derivar a la dupla psicosocial si la ausencia continúa.', amenaza: '• Los estudiantes bajo 85 % no cumplen el requisito de promoción.\n• Pierden aprendizajes que son base de los siguientes y se debilita su vínculo con el curso.', meses: topIna.length ? topIna.map(([m, v]) => `• ${capital(m)}: ${v} días de inasistencia este año.`).join('\n') : '• Marzo: adaptación.\n• Junio y julio: frío y enfermedades.\n• Noviembre: cansancio y cierre.', responsable: 'Inspectoría y profesor(a) jefe', seguimiento: 'Semanal', auto: true });
     const ejes = []; const ult = {}; (a.dia || []).filter(x => !['condiciones', 'lector'].includes(x.tipo)).forEach(x => { const u = ult[x.asignatura]; if (!u || DIA_PERIODOS.indexOf(x.periodo) > DIA_PERIODOS.indexOf(u.periodo)) ult[x.asignatura] = x; });
     Object.values(ult).forEach(x => { try { this.diaCalc(x).areas.forEach(ar => { if (ar.pct < 50) ejes.push(`${x.asignatura} · ${ar.nombre} (${String(ar.pct).replace('.', ',')} %)`); }); } catch (e) { /* sin datos */ } });
-    if (ejes.length) ac.push({ titulo: 'Ejes DIA con bajo logro', nivel: ejes.length >= 4 ? 'alto' : 'medio', evidencia: `Ejes bajo 50 % de logro en el DIA: ${ejes.slice(0, 6).join('; ')}.`, medidas: 'Planificar el refuerzo de estos ejes en las primeras unidades y repetir el monitoreo del DIA a mitad de año.', amenaza: 'Los aprendizajes descendidos se arrastran y se reflejan en las notas del año siguiente.', meses: 'Marzo-abril (inicio del año) y el monitoreo intermedio.', responsable: 'UTP y docentes de asignatura', seguimiento: 'Monitoreo DIA', auto: true });
+    if (ejes.length) ac.push({ titulo: 'Ejes DIA con bajo logro', nivel: ejes.length >= 4 ? 'alto' : 'medio', evidencia: `Ejes bajo 50 % de logro en el DIA:\n${ejes.slice(0, 6).map(x => `• ${x}`).join('\n')}`, medidas: '• Trabajar estos ejes con textos y problemas reales en las primeras unidades, no como repaso aislado.\n• Mostrar a cada estudiante qué logra y cuál es su próximo paso.\n• Revisar el avance en el monitoreo intermedio del DIA y ajustar la enseñanza.', amenaza: '• Los aprendizajes descendidos se arrastran y dificultan los contenidos del nivel siguiente.', meses: '• Marzo y abril: diagnóstico e inicio.\n• Julio y agosto: monitoreo intermedio.', responsable: 'UTP y docentes de asignatura', seguimiento: 'En cada aplicación del DIA', auto: true });
     const v = a.convivencia, graves = v.faltas.GRAVE + v.faltas['GRAVÍSIMA'];
-    if (v.protocolos || graves) cv.push({ titulo: 'Situaciones graves y protocolos de convivencia', nivel: nv(v.protocolos + graves, 5, 2), evidencia: `${v.protocolos} protocolo(s) activado(s) y ${graves} falta(s) grave(s) o gravísima(s) entre ${v.total} registros de convivencia.`, medidas: 'Revisión de casos en el equipo de convivencia, aplicación de medidas formativas, seguimiento de acuerdos y trabajo con las familias.', amenaza: 'Repetición o agravamiento de las situaciones y deterioro del clima del curso.', meses: topReg.length ? topReg.map(([m]) => m).join(', ') + ': meses con más registros.' : 'Marzo-abril (formación de grupos) y agosto-septiembre.', responsable: 'Encargado(a) de convivencia', seguimiento: 'Mensual', auto: true });
-    if (v.concentracion >= 35 && v.total >= 5) cv.push({ titulo: 'Conflictos concentrados en pocos estudiantes', nivel: nv(v.concentracion, 60, 40), evidencia: `El ${v.concentracion} % de los registros se concentra en 3 estudiantes.`, medidas: 'Plan de apoyo individual con dupla psicosocial, acuerdos con la familia y refuerzo positivo; evitar la estigmatización.', amenaza: 'Escalamiento de conflictos y desgaste del grupo curso.', meses: topReg.length ? topReg.map(([m]) => m).join(', ') : 'Primer semestre.', responsable: 'Dupla psicosocial y profesor jefe', seguimiento: 'Quincenal', auto: true });
-    if (v.porTipo.length) cv.push({ titulo: `Situación frecuente: ${v.porTipo[0][0]}`, nivel: nv(pc(v.porTipo[0][1], v.total), 40, 20), evidencia: `${v.porTipo[0][1]} de ${v.total} registros (${pc(v.porTipo[0][1], v.total)} %) corresponden a «${v.porTipo[0][0]}»${v.porTipo[1] ? `; luego «${v.porTipo[1][0]}» (${v.porTipo[1][1]})` : ''}.`, medidas: 'Acuerdos de convivencia del curso, rutinas en recreos y actividades formativas en orientación y consejo de curso.', amenaza: 'Normalización de la conducta y aumento de casos si no se interviene a tiempo.', meses: topReg.length ? topReg.map(([m, c]) => `${m} (${c} registros)`).join(', ') : 'Sin datos por mes.', responsable: 'Profesor jefe y convivencia', seguimiento: 'Mensual', auto: true });
-    if (a.socio.length) cv.push({ titulo: 'Necesidades de apoyo socioemocional', nivel: nv(pc(a.socio.length, n), 20, 8), evidencia: `${a.socio.length} estudiante(s) (${pc(a.socio.length, n)} %) con planes o intervenciones de apoyo socioemocional o derivación.`, medidas: 'Coordinar redes de apoyo, entrevistas periódicas con familias y actividades de autorregulación en el curso.', amenaza: 'Agravamiento de las dificultades emocionales, ausentismo y problemas de convivencia.', meses: 'Marzo (adaptación) y noviembre (cierre y estrés evaluativo).', responsable: 'Dupla psicosocial', seguimiento: 'Mensual', auto: true });
+    const mesesReg = def => topReg.length ? topReg.map(([m, c]) => `• ${capital(m)}: ${c} registro(s) este año.`).join('\n') : def;
+    if (v.protocolos || graves) cv.push({ titulo: 'Situaciones graves y protocolos de convivencia', nivel: nv(v.protocolos + graves, 5, 2), evidencia: `${v.protocolos} protocolo(s) activado(s) y ${graves} falta(s) grave(s) o gravísima(s) entre ${v.total} registros de convivencia.`, medidas: '• Escuchar a todas las partes y cuidar a quien fue afectado.\n• Aplicar medidas formativas y reparatorias, con acuerdos escritos y fecha de revisión.\n• Trabajar con el curso lo ocurrido, sin exponer a nadie.\n• Reunirse con las familias para acordar una respuesta común.', amenaza: '• Las situaciones se repiten o se agravan.\n• Los estudiantes dejan de sentirse seguros para participar y aprender.', meses: mesesReg('• Marzo y abril: formación de grupos.\n• Agosto y septiembre: cansancio.'), responsable: 'Encargado(a) de convivencia', seguimiento: 'Mensual', auto: true });
+    if (v.concentracion >= 35 && v.total >= 5) cv.push({ titulo: 'Conflictos concentrados en pocos estudiantes', nivel: nv(v.concentracion, 60, 40), evidencia: `El ${v.concentracion} % de los registros se concentra en 3 estudiantes.`, medidas: '• Asignar a cada uno un adulto de confianza que lo escuche cada semana.\n• Acordar con el estudiante y su familia una meta breve y reconocer sus avances.\n• Darles un rol positivo en el curso y evitar etiquetas.', amenaza: '• Los conflictos escalan y esos estudiantes quedan aislados o etiquetados.\n• El curso se desgasta.', meses: mesesReg('• Primer semestre.'), responsable: 'Dupla psicosocial y profesor(a) jefe', seguimiento: 'Quincenal', auto: true });
+    if (v.porTipo.length) cv.push({ titulo: `Situación frecuente: ${v.porTipo[0][0]}`, nivel: nv(pc(v.porTipo[0][1], v.total), 40, 20), evidencia: `${v.porTipo[0][1]} de ${v.total} registros (${pc(v.porTipo[0][1], v.total)} %) corresponden a «${v.porTipo[0][0]}»${v.porTipo[1] ? `; luego «${v.porTipo[1][0]}» (${v.porTipo[1][1]})` : ''}.`, medidas: '• Construir con el curso acuerdos simples y revisarlos cada mes en consejo de curso.\n• Enseñar a resolver conflictos con situaciones reales del grupo (diálogo, mediación entre pares).\n• Organizar los recreos con juegos y roles a cargo de los propios estudiantes.', amenaza: '• La conducta se normaliza y aumentan los casos.', meses: mesesReg('• Sin datos por mes: observe marzo y agosto.'), responsable: 'Profesor(a) jefe y convivencia', seguimiento: 'Mensual', auto: true });
+    if (a.socio.length) cv.push({ titulo: 'Necesidades de apoyo socioemocional', nivel: nv(pc(a.socio.length, n), 20, 8), evidencia: `${a.socio.length} estudiante(s) (${pc(a.socio.length, n)} %) con planes o intervenciones de apoyo socioemocional o derivación.`, medidas: '• Mantener al adulto de referencia y los acuerdos que ya ayudan a cada estudiante.\n• Reservar un momento semanal del curso para expresar cómo están.\n• Coordinar con la familia y las redes de salud, compartiendo solo lo necesario.', amenaza: '• Las dificultades emocionales se agravan y afectan la asistencia, el aprendizaje y las relaciones.', meses: '• Marzo: adaptación.\n• Noviembre: cierre y presión por las evaluaciones.', responsable: 'Dupla psicosocial', seguimiento: 'Mensual', auto: true });
     const ex = k => new Set(d[k].map(r => String(r.titulo).toLowerCase()));
     const add = (k, arr) => { const t = ex(k); arr.forEach(r => { if (!t.has(r.titulo.toLowerCase())) d[k].push(r); }); };
     return { ac, cv, add };
@@ -172,35 +179,50 @@ Object.assign(app, {
     d.auto = { fecha: today(), por: State.currentUser.name }; d.revisado = false;
     toast(`${nuevos} riesgo(s) agregados con datos de la plataforma. Revíselos, edítelos y guarde.`); this.renderCourseRisk();
   },
-  /** Completa con IA solo lo que falta de un riesgo, según su tema (académico o convivencia). */
-  async rkIA(k, i) {
+  /** Instrucciones y formato comunes de los riesgos que redacta la IA (título incluido). */
+  rkIAFormato: `{"titulo": "Riesgo en una frase concreta (sin la palabra riesgo)", "nivel": "alto | medio | bajo", "evidencia": ["Antecedente con cifras y qué significa (2 a 4)"], "amenaza": ["Consecuencia concreta para los estudiantes si no se actúa (2 a 3)"], "meses": [{"mes": "Mes en español", "motivo": "Por qué es crítico"}], "medidas": [{"accion": "Medida preventiva", "como": "Pasos, participantes y momento"}], "responsable": "Cargo principal y apoyos", "seguimiento": "Cada cuánto se revisa y con qué indicador"}`,
+  rkLimpia(x) {
+    const li = l => typeof l === 'string' ? l.trim() : (Array.isArray(l) ? l : l ? [l] : []).map(y => typeof y === 'string' ? y : y.mes ? `${capital(mesNombre(y.mes))}: ${y.motivo || ''}` : [y.accion || y.titulo, y.como || y.detalle].filter(Boolean).join(': ')).filter(Boolean).map(y => `• ${y}`).join('\n');
+    const nivel = String(x.nivel || '').toLowerCase();
+    return { titulo: String(x.titulo || '').replace(/\.$/, '').trim(), nivel: ['alto', 'medio', 'bajo'].includes(nivel) ? nivel : 'medio', evidencia: li(x.evidencia), medidas: li(x.medidas), amenaza: li(x.amenaza), meses: li(x.meses), responsable: String(x.responsable || ''), seguimiento: String(x.seguimiento || ''), ia: true };
+  },
+  /** Riesgo completo con IA. Sin índice crea uno nuevo; con índice completa lo que falta (o lo mejora, si se pide). No hace falta escribir el título. */
+  async rkIA(k, i, mejorar = false) {
     if (!AI.ready()) return;
-    const d = State.rkDraft, a = State.rkData, x = d[k][i];
-    if (!String(x.titulo || '').trim()) return toast('Escriba primero el título del riesgo', 'error');
-    const ok = await this.iaConsent(`Indicadores agregados del curso ${esc(State.riskCourse)} del ámbito ${k === 'academico' ? 'académico' : 'de convivencia'} y el título del riesgo, sin nombres, RUN ni datos de contacto.`);
+    const d = State.rkDraft, a = State.rkData, x = i === undefined ? null : d[k][i], F = ['titulo', 'evidencia', 'medidas', 'amenaza', 'meses', 'responsable', 'seguimiento'];
+    if (mejorar && !window.confirm('La IA reemplazará el contenido de este riesgo por una versión más detallada. ¿Continuar?')) return;
+    const ok = await this.iaConsent(`Indicadores del curso ${esc(State.riskCourse)} del ámbito ${k === 'academico' ? 'académico' : 'de convivencia'} y los riesgos ya registrados, sin nombres, RUN ni datos de contacto.`);
     if (!ok) return;
-    const ctx = this.trIaCtx(a), ctxN = this.nivelContexto(State.riskCourse);
+    const ctx = this.trIaCtx(a), ctxN = this.nivelContexto(State.riskCourse), an = t => this.anonimizar(String(t || '').slice(0, 900), a.activos);
     const temas = k === 'academico' ? ['rendimiento', 'dia', 'asistencia', 'riesgo', 'pie'] : ['convivencia', 'disciplina', 'socioemocional'];
-    const datos = this.rkConAnio(() => ({ curso: State.riskCourse, nivel: ctxN.nivel, riesgo: { titulo: x.titulo, nivel: x.nivel, evidencia: x.evidencia, medidas: x.medidas }, datos_por_tema: Object.fromEntries(temas.map(t => [t, this.trIaPaquete(t, a, ctx.cod, true)])) }));
-    AI.run('Completando el riesgo', 'La IA completa lo que falta con los datos del curso...', async () => {
-      const r = await API.call('ai', { motivo: `Completar riesgo «${x.titulo}», ${State.riskCourse}`, json: true, prompt: `Actúa como equipo de gestión (UTP, convivencia escolar y orientación) de un colegio público en Chile. Completa la ficha del riesgo «${x.titulo}» del curso ${State.riskCourse} (${ctxN.nivel}), ámbito ${k === 'academico' ? 'académico' : 'de convivencia escolar'}, para PREVENIR situaciones que afecten la trayectoria educativa. Situaciones frecuentes del nivel: ${ctxN.foco}
-Reglas: basa lo que escriba en los datos entregados y cite cifras; si algo viene solo del nivel, dígalo; no inventes cifras ni casos; medidas concretas y realistas para un colegio público.${this.trIaReglas(k === 'convivencia', k === 'academico' ? 'el riesgo académico indicado (notas, DIA, asistencia, repitencia, PIE)' : 'el riesgo de convivencia indicado (registros, disciplina, apoyos socioemocionales)')}
+    const escrito = x ? Object.fromEntries(F.filter(f => String(x[f] || '').trim()).map(f => [f, an(x[f])])) : {};
+    const datos = this.rkConAnio(() => ({ curso: State.riskCourse, nivel: ctxN.nivel, ya_escrito: escrito, datos_por_tema: Object.fromEntries(temas.map(t => [t, this.trIaPaquete(t, a, ctx.cod, false)])) }));
+    const existentes = d[k].filter(r => r !== x).map(r => an(r.titulo)).filter(Boolean);
+    AI.run(x ? 'Completando el riesgo' : 'Proponiendo un riesgo', 'La IA lo redacta completo con los datos del curso...', async () => {
+      const r = await API.call('ai', { motivo: `Riesgo ${k === 'academico' ? 'académico' : 'de convivencia'}, ${State.riskCourse}`, json: true, prompt: `Actúa como equipo de gestión (UTP, convivencia escolar y orientación) de un colegio público en Chile. ${Object.keys(escrito).length ? 'Desarrolla el riesgo que está en "ya_escrito", respetando su tema.' : `Elige el riesgo ${k === 'academico' ? 'académico' : 'de convivencia escolar'} más importante que muestran los datos y que aún no está registrado.`} Redáctalo completo y detallado, incluido el título, para PREVENIR situaciones que afecten la trayectoria educativa del curso ${State.riskCourse} (${ctxN.nivel}). Es frecuente en el nivel: ${ctxN.foco}
+RIESGOS YA REGISTRADOS (no los repitas): ${existentes.length ? existentes.join(' | ') : 'ninguno'}
+Reglas: basa todo en los datos y cita cifras; si algo viene solo del nivel, dilo; no inventes cifras ni casos; entre 3 y 5 medidas concretas y realistas para un colegio público.${this.trIaReglas(k === 'academico' ? 'el riesgo académico (notas, DIA, asistencia, repitencia, PIE)' : 'el riesgo de convivencia (registros, disciplina, apoyos socioemocionales)')}
 
-DATOS (JSON): ${JSON.stringify(datos).slice(0, 10000)}
+DATOS (JSON): ${jsonCorto(datos, 9000)}
 
-Devuelve SOLO un JSON: {"nivel": "alto | medio | bajo", "evidencia": "Antecedentes con cifras", "medidas": "Medidas preventivas concretas", "amenaza": "Qué pasa si no se realizan medidas", "meses": "Meses más críticos y motivo", "responsable": "Cargo", "seguimiento": "Periodicidad o hito"}` });
-      const j = this.trIaDecode(r.json || {}, ctx.mapa);
-      ['evidencia', 'medidas', 'amenaza', 'meses', 'responsable', 'seguimiento'].forEach(f => { if (!String(x[f] || '').trim() && j[f]) x[f] = String(j[f]); });
-      if (!x.nivelEditado && ['alto', 'medio', 'bajo'].includes(String(j.nivel).toLowerCase()) && !x.auto) x.nivel = String(j.nivel).toLowerCase();
-      x.ia = true; d.revisado = false;
-      toast('Riesgo completado. Revíselo y edítelo antes de guardar.'); this.renderCourseRisk();
+Devuelve SOLO un JSON: ${this.rkIAFormato}` });
+      const j = this.rkLimpia(this.trIaDecode(r.json || {}, ctx.mapa));
+      if (!j.titulo && !j.medidas) throw new Error('La IA no devolvió el riesgo. Inténtelo nuevamente.');
+      if (!x) d[k].push(j);
+      else {
+        F.forEach(f => { if ((mejorar || !String(x[f] || '').trim()) && j[f]) x[f] = j[f]; });
+        if (!x.nivelEditado && !x.auto) x.nivel = j.nivel;
+        x.ia = true; delete (State.rkEd || {})[`${d.id}|${k}|${i}`];
+      }
+      d.ia = d.ia || { fecha: today(), por: State.currentUser.name }; d.revisado = false;
+      toast('Riesgo listo. Revíselo, edítelo si hace falta y guarde.'); this.renderCourseRisk();
     });
   },
-  rkRemove(k, i) { if (!window.confirm('¿Quitar este riesgo?')) return; State.rkDraft[k].splice(i, 1); this.renderCourseRisk(); },
+  rkRemove(k, i) { if (!window.confirm('¿Quitar este riesgo?')) return; State.rkDraft[k].splice(i, 1); State.rkEd = {}; this.renderCourseRisk(); },
   async saveRisk() {
     const d = State.rkDraft;
     Object.assign(d, { course: State.riskCourse, anio: State.riskAnio, actualizado: today(), actualizadoPor: State.currentUser.name });
-    ['academico', 'convivencia'].forEach(k => { d[k] = d[k].filter(r => (r.titulo || r.medidas || r.evidencia || '').trim()); });
+    ['academico', 'convivencia'].forEach(k => { d[k] = d[k].filter(r => ['titulo', 'medidas', 'evidencia', 'amenaza'].some(f => String(r[f] || '').trim())); }); State.rkEd = {};
     try { await DB.save('riesgos', JSON.parse(JSON.stringify(d))); toast('Riesgos del curso guardados'); this.renderCourseRisk(); }
     catch (e) { toast(e.message, 'error'); }
   },
@@ -218,34 +240,36 @@ Devuelve SOLO un JSON: {"nivel": "alto | medio | bajo", "evidencia": "Antecedent
     if (!ok) return;
     const ctx = this.nivelContexto(State.riskCourse);
     const tr = (State.traspasos || []).find(t => t.id === this.traspasoId(State.riskCourse, State.riskAnio));
-    AI.run('Analizando los riesgos del curso', 'La IA revisa los antecedentes académicos y de convivencia...', async () => {
-      const cx = this.trIaCtx(a);
-      const datos = {
-        curso: State.riskCourse, nivel: ctx.nivel, matricula: a.activos.length, retirados: a.retirados.length,
-        ambito_academico: Object.fromEntries(['rendimiento', 'dia', 'asistencia', 'riesgo', 'pie'].map(x => [x, this.rkConAnio(() => this.trIaPaquete(x, a, cx.cod, true))])),
-        ambito_convivencia: Object.fromEntries(['convivencia', 'disciplina', 'socioemocional'].map(x => [x, this.rkConAnio(() => this.trIaPaquete(x, a, cx.cod, true))])),
-        textos_ficha_traspaso: tr ? Object.fromEntries(Object.entries(tr.secciones || {}).map(([k, s]) => [k, this.anonimizar(String(s.texto || '').slice(0, 600), a.activos)]).filter(([, t]) => t)) : {}
-      };
-      const r = await API.call('ai', { motivo: `Riesgos del curso ${State.riskCourse} ${State.riskAnio}`, json: true, prompt: `Actúa como equipo de gestión (UTP, convivencia escolar y orientación) de un colegio público en Chile. Identifica los riesgos del curso para PREVENIR situaciones que afecten la trayectoria educativa de los estudiantes. Separa riesgos académicos y riesgos de convivencia escolar.
-Considera el nivel (${ctx.nivel}) y situaciones frecuentes del sistema educativo chileno en ese nivel: ${ctx.foco}
-Marco: Decreto 67/2018 (evaluación y promoción), Decreto 83/2015 y 170/2009 (diversificación y PIE), Política Nacional de Convivencia Escolar, Ley 20.536 sobre violencia escolar, Circular 482 de la Superintendencia de Educación.
-Reglas: basa cada riesgo en los datos entregados (cita la cifra en "evidencia"); si un riesgo viene solo del nivel y no de los datos, dilo ("riesgo propio del nivel, sin datos aún"); no inventes cifras ni casos; los riesgos ACADÉMICOS se basan solo en datos de ambito_academico y los de CONVIVENCIA solo en ambito_convivencia (no mezcle temas ni repita el mismo dato en dos riesgos); medidas concretas, realistas y preventivas para un colegio público; entre 3 y 6 riesgos por ámbito.${this.trIaReglas(true, 'cada riesgo según su ámbito')}
+    AI.run('Analizando los riesgos del curso', 'La IA redacta los riesgos académicos y de convivencia. Puede tardar un par de minutos...', async () => {
+      const cx = this.trIaCtx(a), fallos = [], res = {}, reemplaza = modo === 'reemplazar';
+      const textos = ks => tr ? Object.fromEntries(ks.map(k => [k, this.anonimizar(String(tr.secciones?.[k]?.texto || '').slice(0, 450), a.activos)]).filter(([, t]) => t)) : {};
+      // Una consulta por ámbito: más detalle en cada riesgo y dentro del límite gratuito
+      for (const [k, titulo, temas, deFicha] of [['academico', 'académicos', ['rendimiento', 'dia', 'asistencia', 'riesgo', 'pie'], ['des_ped', 'rendimiento', 'riesgo', 'asistencia']], ['convivencia', 'de convivencia escolar', ['convivencia', 'disciplina', 'socioemocional'], ['des_conv', 'convivencia', 'disciplina']]]) {
+        const datos = { curso: State.riskCourse, nivel: ctx.nivel, matricula: a.activos.length, retirados: a.retirados.length, datos_por_tema: this.rkConAnio(() => Object.fromEntries(temas.map(t => [t, this.trIaPaquete(t, a, cx.cod, false)]))), textos_de_la_ficha: textos(deFicha) };
+        const ya = d[k].map(r => this.anonimizar(String(r.titulo || ''), a.activos)).filter(Boolean);
+        try {
+          const r = await API.call('ai', { motivo: `Riesgos ${titulo}, ${State.riskCourse} ${State.riskAnio}`, json: true, prompt: `Actúa como equipo de gestión (UTP, convivencia escolar y orientación) de un colegio público en Chile. Identifica los riesgos ${titulo} del curso ${State.riskCourse} (${ctx.nivel}) para PREVENIR situaciones que afecten la trayectoria educativa. Es frecuente en el nivel: ${ctx.foco}
+Marco: ${k === 'academico' ? 'Decreto 67/2018 (evaluación y promoción), Decretos 83/2015 y 170/2009 (diversificación y PIE)' : 'Política Nacional de Convivencia Escolar, Ley 20.536 y Circular 482 de la Superintendencia de Educación'}.${ya.length ? `\nRIESGOS YA REGISTRADOS (no los repitas): ${ya.join(' | ')}` : ''}
+Reglas: entre 3 y 5 riesgos, cada uno completo y detallado, con su título; basa cada uno en los datos y cita la cifra; si viene solo del nivel, dilo ("propio del nivel, sin datos aún"); no inventes cifras ni casos; no repitas el mismo dato en dos riesgos; 3 a 4 medidas concretas y realistas por riesgo.${this.trIaReglas(`los riesgos ${titulo}`)}
 
-DATOS (JSON): ${JSON.stringify(datos).slice(0, 14000)}
+DATOS (JSON): ${jsonCorto(datos, 9000)}
 
-Devuelve SOLO un JSON: {"resumen": "Síntesis del riesgo del curso en 4 a 6 líneas", "nivel_general": "alto | medio | bajo",
-"academico": [{"titulo": "...", "nivel": "alto | medio | bajo", "evidencia": "Antecedente con cifras", "medidas": "Medidas preventivas concretas", "amenaza": "Qué pasa si no se realizan medidas", "meses": "Meses más críticos y motivo", "responsable": "Cargo", "seguimiento": "Periodicidad o hito"}],
-"convivencia": [{"titulo": "...", "nivel": "...", "evidencia": "...", "medidas": "...", "amenaza": "...", "meses": "...", "responsable": "...", "seguimiento": "..."}]}` });
-      const j = this.trIaDecode(r.json || {}, cx.mapa);
-      const limpia = arr => (arr || []).map(x => ({ titulo: String(x.titulo || ''), nivel: ['alto', 'medio', 'bajo'].includes(String(x.nivel).toLowerCase()) ? String(x.nivel).toLowerCase() : 'medio', evidencia: String(x.evidencia || ''), medidas: String(x.medidas || ''), amenaza: String(x.amenaza || ''), meses: String(x.meses || ''), responsable: String(x.responsable || ''), seguimiento: String(x.seguimiento || ''), ia: true }));
-      if (modo === 'agregar') { d.academico.push(...limpia(j.academico)); d.convivencia.push(...limpia(j.convivencia)); }
-      else { d.academico = limpia(j.academico); d.convivencia = limpia(j.convivencia); }
-      if (!d.resumen || modo === 'reemplazar') d.resumen = String(j.resumen || '');
-      if (!d.nivelGeneral) d.nivelGeneral = String(j.nivel_general || '').toLowerCase();
+Devuelve SOLO un JSON: {"sintesis": "Qué preocupa más en este ámbito y por qué (2 a 3 oraciones)", "nivel_general": "alto | medio | bajo", "riesgos": [${this.rkIAFormato}]}` });
+          const j = this.trIaDecode(r.json || {}, cx.mapa), nuevos = (j.riesgos || []).map(x => this.rkLimpia(x)).filter(x => x.titulo || x.medidas);
+          if (!nuevos.length) throw new Error('La IA no devolvió riesgos. Inténtelo nuevamente.');
+          if (reemplaza) d[k] = nuevos; else d[k].push(...nuevos);
+          res[k] = j;
+        } catch (e) { fallos.push([titulo, e.message]); }
+      }
+      if (fallos.length === 2) throw new Error(fallos[0][1]);
+      const sintesis = Object.values(res).map(j => String(j.sintesis || '').trim()).filter(Boolean).join('\n\n');
+      if (!d.resumen || reemplaza) d.resumen = sintesis;
+      if (!d.nivelGeneral) d.nivelGeneral = ['alto', 'medio', 'bajo'].find(n => Object.values(res).some(j => String(j.nivel_general || '').toLowerCase() === n)) || '';
       d.ia = { fecha: today(), por: State.currentUser.name };
-      d.revisado = false;
-      toast('Propuesta generada. Revise, ajuste y guarde.');
+      d.revisado = false; State.rkEd = {};
       this.renderCourseRisk();
+      if (fallos.length) notice({ type: 'warn', title: 'Faltó una parte', msg: `Los riesgos ${fallos[0][0]} no se generaron (${fallos[0][1]}). Use «Agregar riesgo con IA» en ese ámbito en unos minutos.` });
+      else toast('Propuesta generada. Revise, ajuste y guarde.');
     });
   },
 
@@ -273,14 +297,15 @@ app.REPORTS.riesgo_curso = function () {
   const d = State.rkDraft || {}, a = State.rkData || app.computeTraspaso(State.riskCourse, State.riskAnio);
   const ctx = app.nivelContexto(State.riskCourse);
   const nivel = k => (NIVELES_RIESGO.find(n => n[0] === k) || [, '-'])[1];
-  const tabla = list => list.length ? docTable(['Riesgo', 'Nivel', 'Antecedentes', 'Si no se actúa', 'Meses críticos', 'Medidas preventivas', 'Responsable y seguimiento'], list.map(r => [`<strong>${esc(r.titulo)}</strong>`, nivel(r.nivel), esc(r.evidencia), esc(r.amenaza || ''), esc(r.meses || ''), esc(r.medidas),`${esc(r.responsable)}${r.seguimiento ? `<br>${esc(r.seguimiento)}` : ''}`]), '') : '<p class="doc-muted">Sin riesgos registrados.</p>';
+  const celda = (r, f) => app.trHtml(app.trParse(mesesES(r[f] || '-')), 'pdf');
+  const tabla = list => list.length ? list.map((r, i) => `<div class="doc-avoid">${docTable([`Riesgo ${i + 1}`, `${esc(r.titulo || 'Sin título')} · Nivel ${nivel(r.nivel).toLowerCase()}`], [['Antecedentes', 'evidencia'], ['Amenaza si no se actúa', 'amenaza'], ['Meses más críticos', 'meses'], ['Medidas preventivas', 'medidas']].filter(([, f]) => String(r[f] || '').trim()).map(([t, f]) => [`<strong>${t}</strong>`, celda(r, f)]).concat([['<strong>Responsable y seguimiento</strong>', `${esc(r.responsable || '-')}${r.seguimiento ? `<br>${esc(mesesES(r.seguimiento))}` : ''}`]]), '', 'doc-table--rk doc-rico')}</div>`).join('') : '<p class="doc-muted">Sin riesgos registrados.</p>';
   return {
     filename: `Riesgos_${String(State.riskCourse).replace(/\s+/g, '_')}_${State.riskAnio}.pdf`, title: 'RIESGOS DEL CURSO Y MEDIDAS PREVENTIVAS', wide: true,
     body: `${docKv([[['Curso', esc(State.riskCourse)], ['Año', esc(State.riskAnio)]], [['Promedio del curso', a.promCurso], ['Asistencia promedio', `${a.promAsis} %`]], [['Nivel de riesgo general', nivel(d.nivelGeneral)], ['Revisión', d.revisado ? `Revisado por ${esc(d.revisadoPor || '')}` : 'Pendiente']]])}
       <p class="doc-muted"><strong>Situaciones frecuentes en ${esc(ctx.nivel)}:</strong> ${esc(ctx.foco)}</p>
-      <div class="doc-avoid">${docH('Riesgos académicos')}${tabla(d.academico || [])}</div>
-      <div class="doc-avoid">${docH('Riesgos de convivencia escolar')}${tabla(d.convivencia || [])}</div>
-      ${d.resumen ? `<div class="doc-avoid">${docH('Síntesis y acuerdos')}<div class="doc-box doc-pre">${esc(d.resumen)}</div></div>` : ''}
+      ${docH('Riesgos académicos')}${tabla(d.academico || [])}
+      ${docH('Riesgos de convivencia escolar')}${tabla(d.convivencia || [])}
+      ${d.resumen ? `<div class="doc-avoid">${docH('Síntesis y acuerdos')}${app.trPdf(d.resumen)}</div>` : ''}
       ${d.ia ? '<p class="doc-muted">Propuesta elaborada con apoyo de IA a partir de datos agregados y sin identificar a los estudiantes, revisada y ajustada por el equipo.</p>' : ''}`
   };
 };

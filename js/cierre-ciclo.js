@@ -30,14 +30,6 @@ Object.assign(app, {
 });
 
 (() => {
-  // Avance: solo cuenta lo que se pide en cada curso
-  const av = app.trAvance;
-  app.trAvance = function (d) {
-    if (!d || !this.trEsCierre(d.course)) return av.call(this, d);
-    const S = TRASPASO_SECCIONES.filter(([k]) => this.trAplica(d.course, k)), D = TR_DOCENTE.filter(([k]) => this.trAplica(d.course, k));
-    const hechas = S.filter(([k]) => d.secciones?.[k]?.estado === 'completo').length, docHechas = D.filter(([k]) => d.secciones?.[k]?.estado === 'completo').length;
-    return { total: S.length, hechas, pct: Math.round(hechas / S.length * 100), docTot: D.length, docHechas, docPct: Math.round(docHechas / D.length * 100) };
-  };
   // Lo que no aplica no se muestra
   const sec = app.traspasoSectionHtml;
   app.traspasoSectionHtml = function (k) { return this.trAplica(State.traspasoCourse, k) ? sec.apply(this, arguments) : ''; };

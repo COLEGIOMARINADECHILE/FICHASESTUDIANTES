@@ -53,7 +53,7 @@
   <h1>Trayectoria Escolar</h1>
   <p><strong>Manual de uso completo</strong></p>
   <p>Seguimiento de estudiantes, convivencia escolar, asistencia, enfermería, entrevistas agendadas, cartas de compromiso, PIE, reuniones, consejo de promoción y ficha de traspaso</p>
-  <p><em>Actualizado a la versión 2027-01-04m · diciembre de 2026</em></p>
+  <p><em>Actualizado a la versión 2027-01-05b · diciembre de 2026</em></p>
   <p class="aut">Plataforma creada por <strong>Leandro Bascuñán Valdebenito</strong> · © 2026. Todos los derechos reservados.<br>Información confidencial (Ley N° 21.719 sobre protección de datos personales).</p>
 </div>
 
@@ -342,11 +342,17 @@
 
 <h2 id="c15">15. Ficha de traspaso (resumen)</h2>
 <p>Es el documento con que cada curso se entrega al equipo del año siguiente: datos de la plataforma, observaciones de los docentes, conclusión con IA y sugerencias. Se completa con el aporte de una o varias personas.</p>
+<ul>
+<li>En cada punto se elige <strong>Escribir</strong> (se abre una hoja con títulos, negrita, viñetas y numeración) o <strong>Con IA</strong> (la IA propone y usted corrige). También puede agregar los datos de la plataforma ya interpretados. La hoja se cierra con <strong>Listo</strong> y se guarda sola.</li>
+<li><strong>Porcentaje de avance:</strong> un punto escrito suma una parte y llega a su total al marcarlo como completo. Se actualiza mientras escribe.</li>
+<li><strong>Reprobados:</strong> la ficha separa a quienes repiten, a quienes no cumplen los requisitos y esperan la resolución del consejo, y a los promovidos por el consejo que requieren PAI.</li>
+<li><strong>Conclusión con IA:</strong> cierra el año y proyecta al nivel siguiente. Se habilita cuando las observaciones docentes están escritas.</li>
+</ul>
 <p>La explicación paso a paso está en el <strong>Manual de la ficha de traspaso</strong> (documento aparte).</p>
 
 <h2 id="c16">16. Riesgos del curso y alertas preventivas</h2>
 <ul>
-<li><span class="menu">Riesgos del curso</span>: ficha por curso con riesgos académicos y de convivencia (alto, medio, bajo), con datos de la plataforma y sugerencias con IA.</li>
+<li><span class="menu">Riesgos del curso</span>: ficha por curso con riesgos académicos y de convivencia (alto, medio, bajo), con datos de la plataforma y sugerencias con IA. <strong>Agregar riesgo con IA</strong> redacta el riesgo completo, incluido el título.</li>
 <li><span class="menu">Alertas preventivas</span>: ranking de estudiantes según cantidad de registros (protocolos, convivencia, PIE, observaciones, enfermería) y asistencia. Se puede filtrar por curso y descargar.</li>
 </ul>
 
@@ -439,7 +445,7 @@
 <li>Antes de enviar datos, la plataforma muestra qué se enviará y pide su aceptación.</li>
 <li>Se envían datos agregados y textos <strong>sin nombres, RUN, correos ni teléfonos</strong>; los estudiantes se identifican con códigos.</li>
 <li>Todo lo que entrega la IA es <strong>una propuesta editable</strong>: revíselo, corrija y decida. No reemplaza el juicio profesional ni hace diagnósticos clínicos.</li>
-<li>Para usarla, el administrador debe tener configurada la clave de IA en <span class="menu">Administración → Nombre, logos e IA</span>. En modo demostración no está disponible.</li>
+<li>Para usarla, el administrador debe tener configurada la clave de IA en <span class="menu">Administración → Claves de IA</span>. En modo demostración no está disponible.</li>
 </ul>
 
 <h2 id="c23">23. Administración (para administradores)</h2>
@@ -451,7 +457,7 @@
 <tr><td>Acceso a cursos</td><td>Dar o quitar acceso por curso y revisar quiénes ya registraron información.</td></tr>
 <tr><td>Carga masiva</td><td>Estudiantes (nómina), notas (PDF), asistencia y otras importaciones.</td></tr>
 <tr><td>Variables</td><td>Listas de tipos de entrevista, perfiles, días de clases y otras opciones.</td></tr>
-<tr><td>Nombre, logos e IA</td><td>Nombre y subtítulo de la plataforma, logos, imágenes de portada y claves de IA.</td></tr>
+<tr><td>Nombre y logos</td><td>Nombre y subtítulo de la plataforma, logos e imágenes de portada.</td></tr><tr><td>Claves de IA</td><td>Claves de Groq añadidas, su estado y orden de uso. Permite probarlas, agregar otras o quitarlas. Si una llega a su límite, se usa la siguiente.</td></tr>
 <tr><td>Normativas IA</td><td>Normativas que la IA usa como referencia.</td></tr>
 <tr><td>Traspasar datos</td><td>Complementa el sistema con un respaldo de la base antigua (Firebase) <strong>sin perder nada</strong>: primero se presiona <em>Revisar qué se agregaría</em> (muestra por cada tipo de dato cuántos registros son nuevos, cuántos se completan y cuántos quedan igual; todavía no se modifica nada) y luego <em>Complementar sin perder datos</em>. Lo que ya está en el sistema, y las claves, <strong>no se reemplazan ni se borran</strong>: solo se agregan los registros que faltan y los datos que estaban vacíos. Antes de copiar se descarga una copia de seguridad automática. Se puede repetir sin duplicar. El respaldo se obtiene abriendo <span class="menu">herramientas/exportar-firebase.html</span> en el computador.</td></tr>
 <tr><td>Fichas de matrícula</td><td>Vincula la plataforma con la planilla <em>«Fichas de Matrícula – Base de datos»</em>. De ahí se toman los <strong>datos del estudiante, su domicilio, los apoderados y sus correos</strong>; se actualiza sola al ingresar (cada 12 horas) y a mano con <em>Actualizar estudiantes desde las fichas</em>. Lo que se corrige en la plataforma (<em>Contacto del apoderado</em> y <em>Domicilio del estudiante</em>, en la ficha del estudiante) <strong>también queda en la ficha de matrícula</strong>. Nunca se borra nada: si la ficha trae un dato vacío, se conserva el que ya estaba. <em>Probar la conexión y ver columnas</em> muestra si la planilla responde y qué columnas encuentra.</td></tr>

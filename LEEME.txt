@@ -1,15 +1,29 @@
-VERSION 2027-01-04m  (se ve debajo del menú lateral)
+﻿VERSION 2027-01-05b  (se ve debajo del menú lateral)
 
-SUBA ESTOS ARCHIVOS A GITHUB, TODOS JUNTOS, respetando las carpetas:
+1) SUBA ESTOS ARCHIVOS A GITHUB, TODOS JUNTOS, respetando las carpetas:
  - index.html
  - sw.js
  - css\app.css
- - js\presentaciones.js
- - js\dia.js
+ - js\traspaso-documento.js   (NUEVO)
  - js\traspaso.js
  - js\traspaso-plus.js
  - js\riesgos.js
+ - js\consejo.js
+ - js\export.js
+ - js\historial-funcionario.js
+ - js\mejoras-ia.js
+ - js\cierre-ciclo.js
+ - js\presentaciones.js
+ - js\dia.js
+ - js\docs.js
+ - js\app.js
+ - js\core.js
+ - js\buscador.js
  - manual\manual-completo.html
 
-Code.gs NO cambia.
-Después: Ctrl+Shift+R.
+2) Code.gs SÍ cambia (arregla el error de la IA y permite ver y probar cada clave). Está en la carpeta:
+   PARA SUBIR\2_APPS_SCRIPT (pegar Code.gs)\Code.gs
+   Péguelo completo en Apps Script > Guardar > Implementar > Gestionar implementaciones > lápiz > Nueva versión > Implementar.
+   NO suba Code.gs a GitHub.
+
+3) Después: Ctrl+Shift+R.

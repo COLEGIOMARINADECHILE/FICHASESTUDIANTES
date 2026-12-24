@@ -30,7 +30,7 @@ Object.assign(app, {
         <div class="grid-2">
           ${fieldHtml('Período', `<select id="hf-per" class="input" onchange="el('hf-mes-w').hidden=this.value!=='mes'; el('hf-anio-w').hidden=this.value!=='anio'">${selector ? '' : `<option value="pantalla">El de la pantalla (${esc(this.gsPeriodoTxt(per))})</option>`}<option value="anio" ${selector ? 'selected' : ''}>Un año</option><option value="todo">Todo el historial</option><option value="mes">Un mes</option></select>`)}
           <div id="hf-anio-w" ${selector ? '' : 'hidden'}>${fieldHtml('Año', `<input type="number" id="hf-anio" class="input num" min="2020" max="2100" value="${today().slice(0, 4)}">`)}</div>
-          <div id="hf-mes-w" hidden>${fieldHtml('Mes y año', `<input type="month" id="hf-mes" class="input" value="${today().slice(0, 7)}">`)}</div>
+          <div id="hf-mes-w" hidden>${fieldHtml('Mes y año', mesAnioHtml('hf-mes'))}</div>
           ${fieldHtml('Ordenar por', '<select id="hf-ord" class="input"><option value="fecha">Fecha</option><option value="tipo">Tipo de acción</option><option value="curso">Curso</option></select>')}
           ${fieldHtml('Detalle de cada registro', '<select id="hf-det" class="input"><option value="resumen">Resumen (200 letras)</option><option value="completo">Completo</option><option value="sin">Solo el listado</option></select>')}</div>
         <div><span class="field__label">Qué incluir</span><div class="grid-2 checks">${HF_TIPOS.map(([k, l]) => `<label class="check"><input type="checkbox" id="hf-t-${k}" checked><span>${esc(l)}</span></label>`).join('')}</div></div>

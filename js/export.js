@@ -130,7 +130,7 @@ Object.assign(app, {
       body: `<div class="stack">
         ${fieldHtml('Funcionario', `<select id="report-prof-select" class="input">${options(people, State.currentUser.id)}</select>`)}
         ${fieldHtml('Tipo de reporte', `<select id="report-type" class="input" onchange="el('report-month-wrapper').hidden=this.value==='annual'; el('report-year-wrapper').hidden=this.value!=='annual'">${options([['monthly', 'Mensual'], ['annual', 'Anual']])}</select>`)}
-        <div id="report-month-wrapper">${fieldHtml('Mes y año', `<input type="month" id="report-month" class="input" value="${today().slice(0, 7)}">`)}</div>
+        <div id="report-month-wrapper">${fieldHtml('Mes y año', mesAnioHtml('report-month'))}</div>
         <div id="report-year-wrapper" hidden>${fieldHtml('Año', `<input type="number" id="report-year" class="input num" min="2020" max="2100" value="${today().slice(0, 4)}">`)}</div>
       </div>`,
       onOk: () => {
@@ -295,7 +295,7 @@ Object.assign(app, {
           ${a.incorporados.length ? docTable(['Incorporado', 'Fecha'], a.incorporados.map(s => [n(s), fmtDate(s.fechaIngreso)]), '') : ''}
           ${a.retirados.length ? docTable(['Retirado', 'Fecha', 'Motivo'], a.retirados.map(s => [n(s), fmtDate(s.fechaRetiro), esc(s.motivoRetiro || '')]), '') : ''}`,
         rendimiento: a.rendimiento.length ? docTable(['Asignatura', 'Bajo 4,0', '%', '4,0 a 5,9', '%', '6,0 o más', '%', 'Promedio'], a.rendimiento.map(r => { const p = v => r.n ? Math.round(v / r.n * 100) : 0; return [esc(r.nombre), r.bajo, p(r.bajo), r.medio, p(r.medio), r.alto, p(r.alto), `<strong>${String(r.promedio).replace('.', ',')}</strong>`]; }), '', 'doc-table--center') : '<p class="doc-muted">Sin notas cargadas.</p>',
-        riesgo: listaSimple(a.riesgo, x => `${n(x.s)}: ${esc(x.motivos.join(', '))}`),
+        riesgo: app.trSituacionPdf(a) + (() => { const x = a.situacion, ya = new Set([...x.reprobados, ...x.promovidos, ...x.pendientes].map(y => String(y.s.id))), otros = a.riesgo.filter(y => !ya.has(String(y.s.id))); return otros.length ? `<p><strong>En riesgo, aunque cumplen los requisitos:</strong></p>${listaSimple(otros, y => `${n(y.s)}: ${esc(y.motivos.join(', '))}`)}` : ya.size ? '' : '<p class="doc-muted">Ningún estudiante reprueba ni está en riesgo con los datos registrados.</p>'; })(),
         asistencia: listaSimple(a.asistencia, s => `${n(s)}: ${app.asisTexto(s)} (${s.asistencia.inasistencias} inasistencias)`),
         disciplina: listaSimple(a.disciplina, x => `${n(x.s)}: ${[x.prot && `${x.prot} protocolo(s)`, x.graves && `${x.graves} falta(s) grave(s)`, x.anot && `${x.anot} anotación(es) negativa(s)`].filter(Boolean).join(', ')}`),
         socioemocional: listaSimple(a.socio, x => `${n(x.s)}: ${esc([x.planes.join(', '), x.apoyos && `${x.apoyos} apoyo(s)`].filter(Boolean).join('. '))}`),
@@ -305,20 +305,18 @@ Object.assign(app, {
         dia: app.diaReportHtml(State.traspasoCourse, State.traspasoAnio, true) || '<p class="doc-muted">El curso no tiene informes DIA cargados este año.</p>',
         convivencia: (v => v ? `${docKv([[['Registros de convivencia', v.total], ['Protocolos', v.protocolos]], [['Faltas graves o gravísimas', v.faltas.GRAVE + v.faltas['GRAVÍSIMA']], ['Concentración en 3 estudiantes', `${v.concentracion} %`]], [['Cartas de compromiso', v.cartas], ['Anotaciones positivas / negativas', `${v.anot.positivas} / ${v.anot.negativas}`]]])}
           ${v.porTipo.length ? `<p class="doc-muted"><strong>Tipos más frecuentes:</strong> ${v.porTipo.slice(0, 5).map(([t, n]) => `${esc(t)} (${n})`).join('; ')}.</p>` : ''}
-          ${d.convivenciaIA ? `<div class="doc-box"><strong>Análisis de convivencia (IA${d.convivenciaIA.revisado ? `, revisado por ${esc(d.convivenciaIA.revisadoPor || '')}` : ', pendiente de revisión'}):</strong> ${esc(d.convivenciaIA.clima || '')}
-            ${[['Claves para organizar el curso', d.convivenciaIA.claves_organizacion], ['Acciones preventivas', d.convivenciaIA.acciones_preventivas], ['Trabajo con familias', d.convivenciaIA.trabajo_con_familias], ['Coordinaciones', d.convivenciaIA.coordinaciones]].filter(([, l]) => (l || []).length).map(([t, l]) => `<p><strong>${t}:</strong></p><ul>${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}</div>` : ''}` : '')(a.convivencia)
+          ` : '')(a.convivencia)
       };
       const an = d.analisis;
-      const interp = k => an?.interpretaciones?.[k] ? `<p class="doc-muted"><strong>Interpretación (IA):</strong> ${esc(an.interpretaciones[k])}</p>` : '';
-      const analisis = an ? `<div class="doc-avoid">${docH('Conclusión general e interpretación (IA)')}${an.conclusion_general ? `<div class="doc-box doc-pre"><strong>Conclusión general:</strong> ${esc(an.conclusion_general)}</div>` : ''}${an.resumen ? `<div class="doc-box doc-pre">${esc(an.resumen)}</div>` : ''}
-        ${[['Fortalezas', an.fortalezas], ['Desafíos y alertas', an.desafios], ['Recomendaciones para planificar', an.recomendaciones], ['Apoyos sugeridos', an.apoyos_sugeridos], ['Estudiantes que requieren plan de acompañamiento', an.alumnos_planes]].filter(([, l]) => (l || []).length).map(([t, l]) => `<p><strong>${t}:</strong></p><ul>${l.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}
-        ${(an.focos_por_asignatura || []).length ? docTable(['Asignatura', 'Foco sugerido'], an.focos_por_asignatura.map(f => [esc(f.asignatura), esc(f.sugerencia)]), '') : ''}
-        <p class="doc-muted">Interpretación generada con IA a partir de datos agregados y sin identificar a los estudiantes (Ley 19.628 y Ley 21.719). Revisada por el equipo antes de su uso.</p></div>` : '';
+      const interp = k => an?.interpretaciones?.[k] && !d.iaSecciones?.[k] && !(k === 'convivencia' && d.convivenciaIA) ? `<p class="doc-muted"><strong>Interpretación (IA)</strong></p>${app.trPdf(an.interpretaciones[k])}` : '';
+      const porIA = k => { const x = k === 'convivencia' ? d.convivenciaIA : d.iaSecciones?.[k]; return x ? `<p style="margin:8px 0 3px"><strong>Análisis con IA</strong> <span class="doc-muted">(${x.revisado ? `revisado por ${esc(x.revisadoPor || '')}` : 'pendiente de revisión'})</span></p>${app.trPdf(k === 'convivencia' ? app.trConvTexto(x) : x.texto)}` : ''; };
+      const analisis = an ? `<div class="doc-avoid">${docH('Conclusión del año y proyección (IA)')}</div>${app.trConcBloques(State.traspasoCourse).map(([k, t, , , tipo]) => { const v = an[k]; if (tipo === 'lista' ? !(v || []).length : !String(v || '').trim()) return ''; return `<div class="doc-avoid"><p style="margin:8px 0 3px;color:${trTipoBloque(t)[4]}"><strong>${esc(t)}</strong></p>${app.trPdf(tipo === 'lista' ? v.map(x => `• ${app.trConcTxt(x)}`).join('\n') : v)}</div>`; }).join('')}
+        <p class="doc-muted">Interpretación generada con IA a partir de datos agregados y sin identificar a los estudiantes (Ley 19.628 y Ley 21.719). Revisada por el equipo antes de su uso.</p>` : '';
       return {
         filename: `Ficha_Traspaso_${String(State.traspasoCourse).replace(/\s+/g, '_')}_${State.traspasoAnio}.pdf`, title: 'FICHA DE CARACTERIZACIÓN Y TRASPASO',
-        body: `${docKv([[['Curso', esc(State.traspasoCourse)], ['Año', esc(State.traspasoAnio)]], [['Profesor(a) jefe', esc(app.profJefeOf(State.traspasoCourse) || '-')], ['Profesor(a) especialista', esc(d.profesorEspecialista || '-')]], [['Asistencia promedio', `${a.promAsis}%`], ['Promedio del curso', a.promCurso]]])}
+        body: `${docKv([[['Curso', esc(State.traspasoCourse)], ['Año', esc(State.traspasoAnio)]], [['Profesor(a) jefe', esc(app.profJefeOf(State.traspasoCourse) || '-')], ['Profesor(a) especialista', esc(d.profesorEspecialista || '-')]], [['Asistencia promedio', `${a.promAsis}%`], ['Promedio del curso', String(a.promCurso).replace('.', ',')]]])}
           ${graficos ? `<div class="doc-avoid" style="margin:8px 0 14px">${graficos}</div>` : ''}
-          ${TRASPASO_SECCIONES.filter(([k]) => app.trAplica(State.traspasoCourse, k)).map(([k, t]) => `<div class="doc-avoid">${docH(t)}${auto[k] || ''}${interp(k)}${d.secciones?.[k]?.texto ? `<div class="doc-box doc-pre">${esc(d.secciones[k].texto)}</div>` : ''}</div>`).join('')}
+          ${TRASPASO_SECCIONES.filter(([k]) => app.trAplica(State.traspasoCourse, k)).map(([k, t]) => `<div class="doc-avoid">${docH(t)}${auto[k] || ''}${interp(k)}</div>${porIA(k)}${d.secciones?.[k]?.texto ? `<p style="margin:8px 0 3px"><strong>Observaciones del equipo</strong></p>${app.trPdf(d.secciones[k].texto)}` : ''}`).join('')}
           ${analisis}`
       };
     },

@@ -877,34 +877,68 @@ ${anon}` });
 
   // ---------------- CLAVES DE IA (GROQ) ----------------
   aiKeysPanelHtml() {
-    return `<div class="panel" id="ai-keys-panel"><div class="panel__head"><h2>${ico('key')}Claves de inteligencia artificial (Groq)</h2>${chip(State.variables.aiConfigured ? `${State.variables.aiKeysCount || 1} clave(s)` : 'Sin configurar', State.variables.aiConfigured ? 'conv' : 'warn')}</div>
-      <p class="muted">Puede agregar todas las claves que quiera. El sistema usa la primera disponible y, si una agota su cuota o deja de funcionar, pasa automáticamente a la siguiente. Las claves se guardan en el servidor de Apps Script y nunca llegan al navegador.</p>
-      <div id="ai-keys-list"><p class="muted small">Cargando claves...</p></div>
-      <div class="grid-3 ai-keys-add">
-        ${fieldHtml('Nombre (opcional)', '<input id="ai-key-label" class="input" placeholder="Ej: Cuenta UTP">')}
-        ${fieldHtml('Nueva API Key', '<input type="password" id="ai-key-value" class="input" placeholder="gsk_..." autocomplete="off">')}
-        <div class="field-end"><button class="btn btn--primary" onclick="app.addAiKey()">${ico('plus')}Agregar clave</button></div>
-      </div>
-      <p class="note">${ico('info')}Las claves gratuitas se crean en console.groq.com con una cuenta del colegio. Al usar la IA se aplica el aviso de protección de datos (Ley 19.628 y Ley 21.719).</p></div>`;
+    return `<section class="stack">
+      <div class="panel" id="ai-keys-panel"><div class="panel__head"><h2>${ico('key')}Claves añadidas</h2><div class="row-actions"><span id="ai-keys-count"></span><button type="button" class="btn btn--sm" onclick="app.testAiKeys()">${ico('activity')}Probar todas</button></div></div>
+        <p class="muted">Se usan en este orden. Cuando una llega a su límite, el sistema pasa sola a la siguiente y vuelve a ella cuando se renueva.</p>
+        <div id="ai-keys-list"><p class="muted small">Cargando claves...</p></div></div>
+      <div class="panel"><div class="panel__head"><h2>${ico('plus')}Agregar una clave</h2></div>
+        <div class="grid-3 ai-keys-add">
+          ${fieldHtml('Cuenta a la que pertenece', '<input id="ai-key-label" class="input" placeholder="Ej: Cuenta UTP">')}
+          ${fieldHtml('API Key de Groq', '<input type="password" id="ai-key-value" class="input" placeholder="gsk_..." autocomplete="off">')}
+          <div class="field-end"><button type="button" class="btn btn--primary" id="ai-key-add" onclick="app.addAiKey()">${ico('plus')}Agregar y probar</button></div>
+        </div>
+        <label class="check"><input type="checkbox" onchange="el('ai-key-value').type = this.checked ? 'text' : 'password'"><span>Mostrar la clave mientras la escribo</span></label>
+        <p class="note">${ico('info')}<span>Las claves se crean gratis en console.groq.com. El límite es por cuenta: dos claves de la misma cuenta comparten el mismo límite. Una vez guardada, la clave queda en el servidor y por seguridad solo se muestran sus últimos 4 caracteres.</span></p></div></section>`;
   },
   async loadAiKeys() {
     if (!el('ai-keys-list')) return;
     try {
       const { keys } = await API.call('iaClaves', {});
+      if (!el('ai-keys-list')) return;
+      this._aiKeys = keys;
       State.variables.aiKeysCount = keys.length; State.variables.aiConfigured = keys.length > 0;
-      const tono = e => e === 'disponible' ? 'conv' : e === 'cuota agotada' ? 'warn' : 'proto';
-      el('ai-keys-list').innerHTML = keys.length ? `<div class="table-wrap"><table class="table table--dense"><thead><tr><th>Orden</th><th>Nombre</th><th>Clave</th><th>Agregada</th><th class="t-num">Usos</th><th>Último uso</th><th>Estado</th><th class="t-actions"></th></tr></thead><tbody>
-        ${keys.map((k, i) => `<tr><td class="num">${i + 1}</td><td>${esc(k.label)}</td><td class="num">gsk_••••${esc(k.fin)}</td><td class="small num">${fmtDate(k.added) || '-'}</td><td class="t-num num">${k.usos}</td><td class="small num">${esc(k.ultimoUso || '-')}</td><td>${chip(k.estado, tono(k.estado))}</td>
-          <td class="t-actions"><button class="icon-btn icon-btn--danger" title="Quitar clave" aria-label="Quitar ${esc(k.label)}" onclick="app.removeAiKey(${jsq(k.id)}, ${jsq(k.label)})">${ico('trash-2')}</button></td></tr>`).join('')}
-        </tbody></table></div>` : empty('key', 'Aún no hay claves. Agregue al menos una para usar la IA.', 'warn');
+      const tono = e => e === 'disponible' ? 'conv' : e === 'cuota agotada' ? 'warn' : 'proto', libres = keys.filter(k => k.estado === 'disponible').length;
+      const turno = keys.findIndex(k => k.estado === 'disponible');
+      el('ai-keys-count').innerHTML = chip(keys.length ? `${libres} de ${keys.length} disponibles` : 'Sin claves', libres ? 'conv' : 'warn');
+      el('ai-keys-list').innerHTML = keys.length ? `<ol class="ai-keys">${keys.map((k, i) => `<li class="ai-key" data-key="${esc(k.id)}">
+          <span class="ai-key__n num">${i + 1}</span>
+          <div class="ai-key__txt"><strong>${esc(k.label)}</strong> <code>gsk_••••${esc(k.fin)}</code>
+            <span class="muted small">Agregada: ${fmtDate(k.added) || 'sin fecha'} · ${k.usos} uso${k.usos === 1 ? '' : 's'}${k.ultimoUso ? ` · Último uso: ${fmtDate(k.ultimoUso.slice(0, 10))} ${esc(k.ultimoUso.slice(11))}` : ''}</span>
+            <span class="ai-key__res small" role="status"></span></div>
+          <div class="ai-key__est">${i === turno ? chip('Se usa ahora', 'obs', 'play') : ''}${chip(k.estado === 'cuota agotada' && k.hasta ? `Límite alcanzado hasta las ${k.hasta}` : capital(k.estado), tono(k.estado))}</div>
+          <div class="row-actions"><button type="button" class="btn btn--sm" onclick="app.testAiKey(${jsq(k.id)})">${ico('activity')}Probar</button><button type="button" class="icon-btn icon-btn--danger" title="Quitar clave" aria-label="Quitar ${esc(k.label)}" onclick="app.removeAiKey(${jsq(k.id)}, ${jsq(k.label)})">${ico('trash-2')}</button></div></li>`).join('')}</ol>` : empty('key', 'Aún no hay claves. Agregue al menos una para usar la IA.', 'warn');
       icons();
-    } catch (e) { el('ai-keys-list').innerHTML = `<p class="note">${ico('alert-triangle')}${esc(e.message)}</p>`; icons(); }
+    } catch (e) { if (el('ai-keys-list')) el('ai-keys-list').innerHTML = `<p class="note">${ico('alert-triangle')}${esc(e.message)}</p>`; icons(); }
+  },
+  /** Prueba una clave en el servidor y muestra el resultado en su fila. */
+  async testAiKey(id, refrescar = true) {
+    const nota = t => { const n = [...document.querySelectorAll('.ai-key')].find(x => x.dataset.key === id)?.querySelector('.ai-key__res'); if (n) n.textContent = t; };
+    nota('Probando...');
+    let r; try { r = await API.call('iaClaveProbar', { id }); } catch (e) { r = { ok: false, detalle: e.message }; }
+    if (refrescar) await this.loadAiKeys();
+    nota(r.ok ? 'Funciona correctamente.' : r.detalle);
+    return [id, r, nota];
+  },
+  async testAiKeys() {
+    const res = []; for (const k of this._aiKeys || []) res.push(await this.testAiKey(k.id, false));
+    if (!res.length) return;
+    await this.loadAiKeys(); res.forEach(([, r, nota]) => nota(r.ok ? 'Funciona correctamente.' : r.detalle));
+    toast(`${res.filter(x => x[1].ok).length} de ${res.length} claves funcionan`);
   },
   async addAiKey() {
-    const key = el('ai-key-value').value.trim(), label = el('ai-key-label').value.trim();
+    const key = el('ai-key-value').value.trim(), label = el('ai-key-label').value.trim(), btn = el('ai-key-add');
     if (!key) return toast('Pegue la API Key', 'error');
-    try { await API.call('iaClaveAgregar', { key, label }); el('ai-key-value').value = ''; el('ai-key-label').value = ''; toast('Clave agregada'); this.loadAiKeys(); }
-    catch (e) { toast(e.message, 'error'); }
+    btn.disabled = true;
+    try {
+      const antes = new Set((this._aiKeys || []).map(k => k.id));
+      const r = await API.call('iaClaveAgregar', { key, label });
+      if (el('ai-key-value')) { el('ai-key-value').value = ''; el('ai-key-label').value = ''; }
+      toast(`Clave agregada. Ahora hay ${r.total}.`);
+      await this.loadAiKeys();
+      const id = r.id || (this._aiKeys || []).find(k => !antes.has(k.id))?.id;
+      if (id) await this.testAiKey(id);
+    } catch (e) { toast(e.message, 'error'); }
+    finally { btn.disabled = false; }
   },
   removeAiKey(id, label) {
     ui.confirm({ title: 'Quitar clave de IA', msg: `¿Quitar la clave <strong>${esc(label)}</strong>? El sistema seguirá usando las demás.`, okText: 'Sí, quitar', action: async () => {

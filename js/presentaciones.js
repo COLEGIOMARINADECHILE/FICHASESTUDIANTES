@@ -303,7 +303,7 @@ Object.assign(app, {
       const k = await this.pptKit(`Ficha de traspaso ${State.traspasoCourse} ${State.traspasoAnio}`);
       const { p, E } = k;
       k.pie = `Ficha de traspaso · ${State.traspasoCourse} · ${State.traspasoAnio}`;
-      const sec = key => d.secciones[key]?.texto || '';
+      const sec = key => this.trPlano(mesesES(d.secciones[key]?.texto || ''));
       k.portada({ kicker: 'FICHA DE CARACTERIZACIÓN Y TRASPASO', titulo: State.traspasoCourse, sub: `Año ${State.traspasoAnio}`, lineas: [['Profesor(a) jefe', this.profJefeOf(State.traspasoCourse) || 'Sin registrar'], ['Apoyo PIE', d.profesorEspecialista || 'Sin registrar'], ['Estudiantes', a.activos.length]] });
       k.kpis(k.base('Panorama del curso', 'Datos registrados en la plataforma'), [['Matrícula', a.activos.length], ['Asistencia promedio', `${a.promAsis}%`], ['Promedio general', String(a.promCurso).replace('.', ',')], ['Registros de convivencia', a.convivencia.total], ['Estudiantes PIE', a.pie.length], ['Bajo 85 % de asistencia', a.asistencia.length]]);
       if (a.rendimiento.length) {

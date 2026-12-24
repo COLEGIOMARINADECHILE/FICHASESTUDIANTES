@@ -145,7 +145,7 @@ window.app = {
     this._slideTimer = setInterval(() => show(((this._slide || 0) + 1) % ok.length), 7000);
   },
 
-  // Editor de las fotografías de la portada (Administración > Nombre, logos e IA)
+  // Editor de las fotografías de la portada (Administración > Nombre y logos)
   loginImagesEditorHtml() {
     if (!State.tempLoginImages) State.tempLoginImages = [...(State.variables.loginImages || [])];
     const list = State.tempLoginImages;
@@ -1336,14 +1336,14 @@ window.app = {
   // ---------------- ADMINISTRACIÓN ----------------
   setAdminTab(t) { State.adminTab = t; this.renderAdmin(); icons(); },
   renderAdmin() {
-    const tabs = [['users', 'users', 'Funcionarios'], ['students', 'file-check', 'Carga masiva'], ['variables', 'list', 'Variables'], ['logo', 'image', 'Nombre, logos e IA'], ['knowledge', 'library-big', 'Normativas IA']];
+    const tabs = [['users', 'users', 'Funcionarios'], ['students', 'file-check', 'Carga masiva'], ['variables', 'list', 'Variables'], ['logo', 'image', 'Nombre y logos'], ['claves', 'key', 'Claves de IA'], ['knowledge', 'library-big', 'Normativas IA']];
     if (hasAccess('gestionar_usuarios')) tabs.splice(1, 0, ['access', 'key-round', 'Acceso a cursos']);
     if (hasAccess('gestionar_usuarios')) tabs.push(['migration', 'database', 'Traspasar datos']);
     const t = State.adminTab;
     el('admin-tabs').innerHTML = tabs.map(([id, icon, label]) => `<button type="button" role="tab" class="tab" aria-selected="${t === id}" onclick="app.setAdminTab('${id}')">${ico(icon)}${label}</button>`).join('');
     el('admin-content').innerHTML = this['admin_' + t]();
     icons();
-    if (t === 'logo') this.loadAiKeys();
+    if (t === 'claves') this.loadAiKeys();
   },
   admin_users() {
     const vigentes = State.users.filter(u => !u.eliminado);
@@ -1462,11 +1462,11 @@ window.app = {
       <div class="panel"><div class="panel__head"><h2>${ico('type')}Nombre del sistema</h2></div>
         <p class="muted">Aparece en el ingreso, en el menú y en la pestaña del navegador. Ideas: Trayectoria Escolar, Huella Estudiantil, Bitácora Estudiantil, Ruta del Estudiante, Seguimiento Integral.</p>
         <div class="grid-2">${fieldHtml('Nombre', `<input id="cfg-app-name" class="input" value="${esc(v.appName || b.name)}">`)}${fieldHtml('Subtítulo', `<input id="cfg-app-tagline" class="input" value="${esc(v.appTagline || b.tagline)}">`)}</div></div>
-      ${this.aiKeysPanelHtml()}
       <div class="grid-3">${img('schoolLogo', 'Logo del colegio', 'logo-sch', 'preview-logo-izq')}${img('slepLogo', 'Logo SLEP', 'logo-slep', 'preview-logo-der')}${img('bgImage', 'Fotografía principal', 'bg-img-input', 'preview-bg-img')}</div>
       <div class="panel" id="login-images-panel">${this.loginImagesEditorHtml()}</div>
       <div class="form-foot"><span></span><button class="btn btn--primary" onclick="app.saveLogos()">Guardar y aplicar cambios</button></div></section>`;
   },
+  admin_claves() { return this.aiKeysPanelHtml(); },
   admin_knowledge() {
     const k = State.tempKbForm;
     return `<section class="panel panel--narrow">

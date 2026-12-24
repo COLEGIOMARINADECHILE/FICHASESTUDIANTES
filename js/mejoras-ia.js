@@ -1,4 +1,4 @@
-﻿/*!
+/*!
  * Trayectoria Educativa — © 2026 Leandro Bascuñán Valdebenito. Todos los derechos reservados.
  * Obra protegida por la Ley N° 17.336 de Propiedad Intelectual (Chile). Prohibida su copia,
  * adaptación o distribución sin autorización escrita del autor: leandro.bascunan@andaliensur.cl
@@ -67,11 +67,9 @@ Object.assign(app, {
   },
   trInsertarPlantilla(btn, k) {
     const g = TR_GUIAS_SEC[k] || (typeof TR_GUIAS !== 'undefined' ? TR_GUIAS[k] : null);
-    const caja = btn.closest('.trd-card, .tr-section'); const ta = caja && caja.querySelector('textarea');
-    if (!g || !ta || ta.readOnly) return toast('Este punto no se completa con texto libre', 'error');
-    const plantilla = g.preguntas.map(p => `• ${p}\n   Respuesta: `).join('\n\n');
-    ta.value = ta.value.trim() ? `${ta.value.trim()}\n\n${plantilla}` : plantilla;
-    ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); ta.scrollTop = ta.scrollHeight;
+    const h = btn.closest('.wdc')?.querySelector('.wd__hoja[contenteditable]');
+    if (!g || !h) return toast('Abra primero la hoja con «Escribir»', 'error');
+    h.insertAdjacentHTML('beforeend', g.preguntas.map(p => `<h4>${esc(p)}</h4><p><br></p>`).join('')); this.wdInput(h); h.focus();
     toast('Plantilla insertada: responda debajo de cada pregunta');
   },
 
@@ -141,28 +139,6 @@ Devuelve SOLO un JSON: {"estudiantes": [{"codigo": "E1", "avance": "...", "suger
 
 // ---------------- INTEGRACIÓN ----------------
 (() => {
-  // Datos autocompletados en puntos
-  const auto = app.trAutoText;
-  app.trAutoText = function () { const t = auto.apply(this, arguments); return t ? this.trOrdenarTexto(t) : t; };
-
-  // Guía visible en cada punto de la ficha
-  const sec = app.traspasoSectionHtml;
-  app.traspasoSectionHtml = function (k) {
-    const h = sec.apply(this, arguments);
-    if (!this.canEditTrSection(k)) return h;
-    const vacio = !String(State.trDraft?.secciones?.[k]?.texto || '').trim();
-    const i = h.lastIndexOf('<div class="form-foot">');
-    return i < 0 ? h : h.slice(0, i) + this.trGuiaInlineHtml(k, vacio) + h.slice(i);
-  };
-  const card = app.trDocCardHtml;
-  app.trDocCardHtml = function (d, k) {
-    const h = card.apply(this, arguments);
-    if (!(this.trCan(d, k) && !State.verAnio && !d.anioArchivo)) return h;
-    const vacio = !String(d.secciones[k]?.texto || d.secciones[k]?.estudiantes?.length || '').trim();
-    const i = h.lastIndexOf('<footer class="trd-card__foot">');
-    return i < 0 ? h : h.slice(0, i) + this.trGuiaInlineHtml(k, vacio) + h.slice(i);
-  };
-
   // Sugerencias 2027 bajo la lista PIE
   const pie = app.renderPie;
   app.renderPie = function () {

@@ -1,4 +1,4 @@
-﻿/*!
+/*!
  * Trayectoria Educativa — © 2026 Leandro Bascuñán Valdebenito. Todos los derechos reservados.
  * Obra protegida por la Ley N° 17.336 de Propiedad Intelectual (Chile). Prohibida su copia,
  * adaptación o distribución sin autorización escrita del autor: leandro.bascunan@andaliensur.cl
@@ -24,8 +24,8 @@ const CON_CAMPOS = [
   ['fuentes', 'Información recogida en distintos momentos y de diversas fuentes', ['Detalle fuentes: notas, evaluaciones, informes de docentes, PIE, orientación, dupla psicosocial, asistencia, entrevistas.', 'Indique en qué momentos del año se recogió (primer semestre, segundo semestre, cierre).']]
 ];
 const CON_MEDIDAS = ['PAI: Plan de Acompañamiento Individual (Decreto 67, art. 11)', 'Plan por baja asistencia', 'Plan por riesgo de repitencia', 'Evaluación o apoyo PIE / psicopedagógico', 'Apoyo psicosocial u orientación', 'Entrevista y compromiso con la familia', 'Tutorías o reforzamiento pedagógico', 'Otra (explicar en el fundamento)'];
-const CON_RES = [['', 'Pendiente'], ['promover', 'Se promueve'], ['repetir', 'Repite el curso']];
-const CON_RES_TXT = { promover: 'Se promueve al curso siguiente', repetir: 'Repite el curso', '': 'Sin resolver' };
+const CON_RES = [['', 'Pendiente'], ['promover', 'Se promueve'], ['repetir', 'Reprobado(a): repite el curso']];
+const CON_RES_TXT = { promover: 'Se promueve al curso siguiente', repetir: 'Reprobado(a): repite el curso', '': 'Sin resolver' };
 
 Object.assign(app, {
   // ---------------- DATOS Y CRITERIOS ----------------
@@ -63,6 +63,14 @@ Object.assign(app, {
     return Object.keys(por).sort((a, b) => { const x = ALL_COURSES.indexOf(a), y = ALL_COURSES.indexOf(b); return (x < 0 ? 999 : x) - (y < 0 ? 999 : y); }).map(c => ({ curso: c, total: por[c].total, cand: this.conCandidatos(c) }));
   },
   conChips(c) { return c.tipos.map(t => chip(t === 'asistencia' ? 'Por asistencia' : t === 'notas' ? 'Por notas' : 'Marcado en ficha', t === 'asistencia' ? 'warn' : t === 'notas' ? 'proto' : 'neutral')).join(' '); },
+  /** Situación final del estudiante: lo que resolvió el consejo o, si falta, que reprueba según los requisitos. */
+  conSituacionChip(s, course) {
+    const x = this.trSituacion(s, this.conAnio(), course), pre = x.preliminar ? '<span class="cell-sub">Consejo aún abierto</span>' : '';
+    if (x.k === 'reprobado') return chip('Reprobado(a): repite', 'proto', 'user-x') + pre;
+    if (x.k === 'promovido') return chip('Promovido(a), con PAI', 'conv', 'user-check') + pre;
+    if (x.k === 'pendiente') return chip('Reprueba por requisitos', 'warn', 'gavel') + '<span class="cell-sub">Falta la resolución del consejo</span>';
+    return '<span class="muted small">Cumple los requisitos</span>';
+  },
   conConsejos(course) { return (State.reuniones || []).filter(r => r.tipo === 'consejo' && (!course || r.course === course)).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))); },
 
   // ---------------- LISTA POR CURSO ----------------
@@ -91,10 +99,10 @@ Object.assign(app, {
           <label class="check field-end"><input type="checkbox" ${st.todos ? 'checked' : ''} onchange="State.conSt.todos=this.checked; app.renderConsejoLista()"><span>Mostrar también los cursos sin casos</span></label></div></section>
       ${mostrar.length ? mostrar.map(c => { const cons = this.conConsejos(c.curso); return `<section class="panel con-curso"><div class="panel__head"><h2>${ico('school')}${esc(c.curso)}</h2><div class="row-actions">${chip(`${c.cand.length} de ${c.total} estudiantes`, c.cand.length ? 'proto' : 'conv')}
           ${puede ? `<button class="btn btn--primary" onclick="app.conIniciar(${jsq(c.curso)})">${ico('gavel')}Iniciar consejo del curso</button>` : ''}</div></div>
-        ${c.cand.length ? `<div class="table-wrap"><table class="table table--dense"><thead><tr><th>Estudiante</th><th>Motivo</th><th class="t-num">Asistencia</th><th class="t-num">Promedio</th><th>Consejo</th></tr></thead><tbody>
-          ${c.cand.map(x => { const rc = x.s.resolucionConsejo && +x.s.resolucionConsejo.anio === this.conAnio() ? x.s.resolucionConsejo : null; return `<tr><td><span class="cell-title">${esc(this.formatStudentName(x.s.name))}</span><span class="cell-sub">${this.conChips(x.c)}</span></td>
+        ${c.cand.length ? `<div class="table-wrap"><table class="table table--dense"><thead><tr><th>Estudiante</th><th>Motivo</th><th class="t-num">Asistencia</th><th class="t-num">Promedio</th><th>Situación final</th></tr></thead><tbody>
+          ${c.cand.map(x => { return `<tr><td><span class="cell-title">${esc(this.formatStudentName(x.s.name))}</span><span class="cell-sub">${this.conChips(x.c)}</span></td>
             <td class="small">${x.c.motivos.map(m => `<div>${esc(m)}</div>`).join('')}</td><td class="t-num num">${x.c.asist ?? '-'} %</td><td class="t-num num">${x.c.pg === null ? '-' : String(x.c.pg.toFixed(1)).replace('.', ',')}</td>
-            <td>${rc ? chip(CON_RES_TXT[rc.resolucion], rc.resolucion === 'repetir' ? 'proto' : 'conv', 'gavel') : '<span class="muted small">Sin resolver</span>'}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted small">Ningún estudiante en riesgo de repetir con los datos actuales.</p>'}
+            <td>${this.conSituacionChip(x.s, c.curso)}</td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted small">Ningún estudiante en riesgo de repetir con los datos actuales.</p>'}
         ${cons.length ? `<div class="con-actas"><strong class="small">Consejos de este curso:</strong> ${cons.map(r => `<button type="button" class="btn btn--sm" onclick="app.openReunion(${jsq(r.id)})">${ico('file-text')}${fmtDate(r.fecha)} · ${r.estado === 'abierta' ? 'en curso' : 'cerrado'}</button>`).join(' ')}</div>` : ''}</section>`; }).join('') : `<section class="panel">${empty('party-popper', cursos.length ? 'Ningún curso tiene estudiantes en riesgo de repetir con los datos actuales.' : 'No hay estudiantes cargados.', 'conv')}</section>`}`;
     icons();
   },
@@ -334,7 +342,7 @@ Object.assign(app.REPORTS, {
         ${r.con_apertura?.texto ? `<div class="doc-avoid">${docH('3. Apertura y antecedentes del curso')}${caja(r.con_apertura.texto)}</div>` : ''}
         ${docH('4. Análisis de cada estudiante')}${cand.map(caso).join('') || '<p class="doc-muted">No había estudiantes en riesgo de repetir al iniciar el consejo.</p>'}
         <div class="doc-avoid">${docH('5. Resolución del consejo')}${docTable(['N°', 'Estudiante', 'Resolución', 'Medidas de acompañamiento'], res.map(({ c, k }, i) => [i + 1, `<strong>${esc(c.nombre)}</strong>`, `<strong style="color:${colorRes[k.resolucion || '']}">${esc(CON_RES_TXT[k.resolucion || ''])}</strong>`, esc((k.medidas || []).join('; ') || '-')]), 'Sin casos.')}
-          <p class="doc-muted">Se promueven: ${res.filter(x => x.k.resolucion === 'promover').length} · Repiten: ${res.filter(x => x.k.resolucion === 'repetir').length} · Pendientes: ${res.filter(x => !x.k.resolucion).length}. Los estudiantes promovidos tras este análisis deben contar con un Plan de Acompañamiento Individual (PAI).</p></div>
+          <p class="doc-muted">Se promueven: ${res.filter(x => x.k.resolucion === 'promover').length} · Reprobados (repiten): ${res.filter(x => x.k.resolucion === 'repetir').length} · Pendientes: ${res.filter(x => !x.k.resolucion).length}. Los estudiantes promovidos tras este análisis deben contar con un Plan de Acompañamiento Individual (PAI).</p></div>
         ${r.con_acuerdos?.texto ? `<div class="doc-avoid">${docH('6. Acuerdos generales y observaciones finales')}${caja(r.con_acuerdos.texto)}</div>` : ''}
         <p class="doc-muted">Acta generada desde la plataforma. Cada integrante presente firma de forma manual en este documento; el escaneo del acta firmada queda guardado en el archivo y como respaldo individual en la ficha de cada estudiante analizado. Información confidencial (Ley N° 21.719). La situación final de promoción o repitencia debe quedar resuelta antes del término del año escolar.</p>` };
   }
