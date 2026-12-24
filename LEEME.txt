@@ -1,4 +1,4 @@
-VERSION 2027-01-04k  (se ve debajo del menú lateral)
+VERSION 2027-01-04m  (se ve debajo del menú lateral)
 
 SUBA ESTOS ARCHIVOS A GITHUB, TODOS JUNTOS, respetando las carpetas:
  - index.html
@@ -8,7 +8,8 @@ SUBA ESTOS ARCHIVOS A GITHUB, TODOS JUNTOS, respetando las carpetas:
  - js\dia.js
  - js\traspaso.js
  - js\traspaso-plus.js
+ - js\riesgos.js
  - manual\manual-completo.html
 
-Code.gs NO cambia: no hay que republicar Apps Script.
-Después: Ctrl+Shift+R en el navegador.
+Code.gs NO cambia.
+Después: Ctrl+Shift+R.
