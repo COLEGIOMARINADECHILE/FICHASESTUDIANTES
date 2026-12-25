@@ -38,6 +38,28 @@ const mesesES = t => String(t ?? '').replace(/\b(January|February|March|April|Ma
   const es = mesNombre(m === 'Sept' ? 'sep' : m), antes = todo.slice(0, pos);
   return !antes.trim() || /(?:[.\n•:¿¡"«]|\*\*)\s*$/.test(antes) ? capital(es) : es;
 });
+/** Punto de una respuesta de la IA (texto u objeto) → «Título: detalle». */
+const iaItem = x => {
+  if (typeof x === 'string') return iaLimpia(x);
+  if (Array.isArray(x)) return x.map(iaItem).filter(Boolean).join('; ');
+  if (!x || typeof x !== 'object') return String(x ?? '');
+  if (x.mes) return `${capital(mesNombre(x.mes))}: ${iaItem(x.motivo || x.detalle || '')}`;
+  const h = x.accion || x.titulo || x.aspecto || x.asignatura || x.area, d = x.como || x.detalle || x.motivo || x.sugerencia || x.texto;
+  const v = h && d ? [iaItem(h), iaItem(d)] : Object.values(x).map(iaItem).filter(Boolean);
+  return v.length > 1 ? `${v[0].replace(/[.:]\s*$/, '')}: ${v.slice(1).join(' ')}` : v[0] || '';
+};
+/** Quita los símbolos de programación ({"mes":"Junio",...}) que la IA a veces deja dentro de un texto. */
+const iaLimpia = t => {
+  t = String(t ?? ''); if (!/\{\s*\\?"/.test(t)) return t;
+  const suelto = m => { const p = [...m.replace(/\\"/g, '"').matchAll(/"([\wáéíóúñ ]+)"\s*:\s*"?([^"{}]*)"?/gi)]; return p.length ? iaItem(Object.fromEntries(p.map(q => [q[1], q[2].trim()]))) : m.replace(/[{}"]/g, ''); };
+  return t.replace(/\}\s*,\s*\{/g, '}\n{').replace(/\[\s*(?=\{)/g, '').replace(/\}\s*\]/g, '}')
+    .replace(/\{[^{}]*\}/g, m => { try { return iaItem(JSON.parse(m)); } catch (e) { return suelto(m); } }).replace(/\{\s*\\?"[^\n{}]*/g, suelto);
+};
+/** Limpia toda una respuesta: en una lista de objetos, un objeto que llegó como texto vuelve a ser objeto. */
+const iaDeep = x => {
+  if (Array.isArray(x)) { const obj = x.some(y => y && typeof y === 'object'); return x.map(y => { if (typeof y === 'string' && /^\s*\{/.test(y)) { try { const o = JSON.parse(y); if (obj || o.codigo) return iaDeep(o); } catch (e) { /* se limpia como texto */ } } return iaDeep(y); }); }
+  return x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, iaDeep(v)])) : typeof x === 'string' ? iaLimpia(x) : x;
+};
 const mesesDeep = x => Array.isArray(x) ? x.map(mesesDeep) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, mesesDeep(v)])) : typeof x === 'string' ? mesesES(x) : x;
 /** Mes y año en español (el control del navegador muestra los meses en el idioma del navegador). */
 const mesAnioHtml = (id, valor) => {
@@ -47,7 +69,9 @@ const mesAnioHtml = (id, valor) => {
 };
 
 // ---------------- 2. ENFOQUE COMÚN DE LA IA ----------------
-const IA_ENFOQUE = `ENFOQUE DE TODA RECOMENDACIÓN, MEDIDA O SUGERENCIA:
+const IA_ENFOQUE = `ESPECIALISTA: escribe como especialista del sistema educativo chileno en el tema consultado, con lenguaje técnico y pedagógico, preciso y comprensible para el equipo. Usa únicamente datos del tema: si aparece un dato de otro tema, no lo menciones. Cita normativa chilena solo si es del tema y estás seguro de ella. No escribas JSON ni llaves dentro de los textos.
+CIFRAS DE ASISTENCIA: siempre en porcentaje ("16,8 % de inasistencia en septiembre"); nunca como total de días del curso.
+ENFOQUE DE TODA RECOMENDACIÓN, MEDIDA O SUGERENCIA:
 (1) Aprendizaje profundo: comprender, aplicar en situaciones nuevas y de la vida real, pensar críticamente, colaborar y reflexionar sobre cómo se aprende; nunca "más ejercicios" o "más reforzamiento" sin decir qué cambia.
 (2) Evaluación auténtica, solo si el tema es de aprendizaje, notas, DIA o repitencia: tareas reales con un producto y destinatario, criterios conocidos, retroalimentación y oportunidad de mejorar. No la fuerces en matrícula, asistencia ni convivencia.
 (3) Humanista: partir de las fortalezas, del vínculo y de escuchar al estudiante y a su familia, con respeto y participación; sin castigar ni etiquetar.
@@ -58,9 +82,14 @@ Que se note en QUÉ se hace y CÓMO, sin repetir los nombres de los enfoques en 
   API.call = async function (action, payload = {}) {
     if (action !== 'ai') return call.apply(this, arguments);
     const pide = /recomendaci|sugerenci|medidas|acciones|planific/i.test(payload.prompt || '');
-    return mesesDeep(await call.call(this, action, pide ? { ...payload, prompt: `${IA_ENFOQUE}\n\n${payload.prompt}` } : payload));
+    const r = await call.call(this, action, pide ? { ...payload, prompt: `${IA_ENFOQUE}\n\n${payload.prompt}` } : payload);
+    return mesesDeep(r && r.json ? { ...r, json: iaDeep(r.json) } : r);
   };
 })();
+/** Proyección detallada y preventiva: mismo formato en todos los análisis. */
+const IA_PROY = sig => sig ? `[{"aspecto": "Escenario esperado en ${sig}", "detalle": "Con qué llega el grupo en este tema y qué exige el nuevo nivel (2 a 3 oraciones)"}, {"aspecto": "Riesgos que se pueden anticipar", "detalle": "Qué situaciones son probables si nada cambia, a qué grupo afectarían, por qué, y su probabilidad (alta, media o baja) según los datos (3 a 4 oraciones)"}, {"aspecto": "Señales de alerta temprana", "detalle": "Conductas o indicadores observables que avisan antes de que ocurra, y desde qué valor actuar"}, {"aspecto": "Períodos de mayor cuidado", "detalle": "En qué meses se espera y por qué"}, {"aspecto": "Factores protectores", "detalle": "Qué fortalezas del grupo ayudan a evitarlo y cómo usarlas"}, {"aspecto": "Prevención prioritaria", "detalle": "Qué hacer antes de que ocurra, quién y cuándo (2 a 3 oraciones)"}, {"aspecto": "Seguimiento", "detalle": "Indicador, meta y cada cuánto revisarlo"}]` : '[{"aspecto": "Aprendizaje para el colegio", "detalle": "Qué deja este curso para prevenir situaciones similares en otros (3 a 4 oraciones)"}, {"aspecto": "Quienes repiten", "detalle": "Qué riesgos se anticipan y cómo prevenirlos, solo si los hay"}]';
+/** Proyección (lista de aspectos o texto de versiones anteriores) → texto con viñetas. */
+const iaProyTexto = p => Array.isArray(p) ? p.map(iaItem).filter(Boolean).map(x => `• ${x.replace(/\s*\n\s*/g, ' ')}`).join('\n') : p && typeof p === 'object' ? Object.entries(p).map(([k, v]) => `• ${capital(k.replace(/_/g, ' '))}: ${iaItem(v)}`).join('\n') : iaLimpia(p || '').trim();
 /** JSON para la IA sin pasar de un largo: acorta textos y listas antes de cortar, para no dejar datos a medias. */
 const jsonCorto = (x, max) => {
   let s = JSON.stringify(x);
@@ -138,11 +167,60 @@ Object.assign(app, {
 REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten ${course}: NO pasan a ${sig}. ${x.pendientes.length} no cumplen los requisitos y esperan la resolución del consejo; ${x.promovidos.length} fueron promovidos por el consejo y requieren Plan de Acompañamiento Individual.${x.reprobados.length ? ' Considéralos: distingue lo que necesita el grupo que avanza de lo que necesitan quienes repiten (acogida en su nuevo curso, partir de lo que sí lograron, no repetir la misma experiencia).' : ' No afirmes que alguien reprobó si no está resuelto.'}`;
   },
 
+  // ---------------- INASISTENCIA MENSUAL EN PORCENTAJE ----------------
+  /**
+   * Días de clases de un mes: lo que indicó el administrador o una estimación (lunes a viernes, menos feriados,
+   * días sin clases declarados, vacaciones de invierno y el período antes del inicio y después del cierre).
+   */
+  asisDiasClase(k, anio) {
+    const i = MESES.indexOf(k) + 2, fijo = parseInt(((State.variables.diasClaseMes || {})[anio] || {})[k]);
+    if (fijo > 0) return { dias: fijo, estimado: false };
+    const FER = ['05-01', '05-21', '06-29', '07-16', '08-15', '09-18', '09-19', '10-12', '10-31', '12-08'], SANTO = { 2025: '04-18', 2026: '04-03', 2027: '03-26', 2028: '04-14', 2029: '03-30', 2030: '04-19' };
+    const sin = State.variables.diasSinClases || {}, nol = State.variables.diasNoLectivos || {}, hoy = today(), n = new Date(+anio, i + 1, 0).getDate();
+    let dias = 0, declarados = 0;
+    for (let d = 1; d <= n; d++) {
+      const w = new Date(+anio, i, d).getDay(), md = `${String(i + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`, f = `${anio}-${md}`;
+      if (w < 1 || w > 5) continue;
+      if (sin[f] || (nol[f] && nol[f].tipo !== 'libre')) { declarados++; continue; }
+      if (f > hoy || FER.includes(md) || SANTO[anio] === md || (k === 'Mar' && d < 4) || (k === 'Dic' && d > 15)) continue;
+      dias++;
+    }
+    if (k === 'Jul' && declarados < 5) dias -= 10; // dos semanas de vacaciones de invierno
+    return { dias: Math.max(1, dias), estimado: true };
+  },
+  /** Inasistencia de cada mes: % de los días de clases que se perdieron, sumando a los estudiantes indicados. */
+  asisMeses(alumnos, anio) {
+    anio = String(anio || today().slice(0, 4));
+    return MESES.map((k, i) => {
+      const fin = `${anio}-${String(i + 3).padStart(2, '0')}-31`, l = alumnos.filter(s => !s.fechaIngreso || String(s.fechaIngreso) <= fin), v = l.map(s => parseInt((s.inasistenciasMensuales || {})[k]) || 0), faltas = v.reduce((t, x) => t + x, 0);
+      if (!faltas) return null;
+      const c = this.asisDiasClase(k, anio), dias = Math.max(c.dias, ...v);
+      return { k, mes: mesNombre(k), dias, estimado: c.estimado, pct: +(faltas / (l.length * dias) * 100).toFixed(1), conFaltas: Math.round(v.filter(Boolean).length / l.length * 100) };
+    }).filter(Boolean);
+  },
+  asisMesesTop(alumnos, anio) { return this.asisMeses(alumnos, anio).sort((x, y) => y.pct - x.pct).slice(0, 3); },
+  asisMesesDatos(alumnos, anio) { return Object.fromEntries(this.asisMeses(alumnos, anio).map(m => [capital(m.mes), { inasistencia_pct: m.pct, asistencia_pct: +(100 - m.pct).toFixed(1), estudiantes_que_faltaron_pct: m.conFaltas }])); },
+  asisProm(l) { return l.length ? Math.round(l.reduce((t, s) => t + s.asistencia.real, 0) / l.length) : null; },
+  /** Asistencia solo de los estudiantes PIE. */
+  asisPie(a) {
+    const l = a.pie.map(x => x.s), otros = a.activos.filter(s => !l.some(x => sameId(x.id, s.id)));
+    return { l, prom: this.asisProm(l), resto: this.asisProm(otros), bajo85: l.filter(s => s.asistencia.real < 85).length };
+  },
+  asisPieDatos(a) { const p = this.asisPie(a); return p.l.length ? { nota: 'corresponde solo a los estudiantes PIE', asistencia_promedio_pie_pct: p.prom, pie_bajo_85: p.bajo85, asistencia_estudiantes_sin_pie_pct: p.resto, inasistencia_pie_por_mes: this.asisMesesDatos(p.l, State.traspasoAnio) } : undefined; },
+  asisPieHtml(a) {
+    const p = this.asisPie(a); if (!p.l.length) return '';
+    return `<div class="stats stats--4"><div class="stat" data-tone="pie"><span class="stat__num num">${p.l.length}</span><span class="stat__label">Estudiantes PIE</span></div><div class="stat" data-tone="conv"><span class="stat__num num">${p.prom}%</span><span class="stat__label">Asistencia promedio de estudiantes PIE</span></div><div class="stat" data-tone="proto"><span class="stat__num num">${p.bajo85}</span><span class="stat__label">Estudiantes PIE bajo 85 %</span></div>${p.resto === null ? '' : `<div class="stat"><span class="stat__num num">${p.resto}%</span><span class="stat__label">Asistencia del resto del curso</span></div>`}</div>`;
+  },
+  asisMesesHtml(alumnos, anio) {
+    const l = this.asisMeses(alumnos, anio); if (!l.length) return '';
+    return `<h4>Inasistencia de cada mes</h4><div class="months">${l.map(m => `<div class="month" data-level="${m.pct >= 15 ? 'high' : m.pct >= 10 ? 'mid' : 'low'}" title="${m.dias} días de clases${m.estimado ? ' (estimado)' : ''}"><span class="month__label">${m.k}</span><span class="month__num num">${String(m.pct).replace('.', ',')}%</span></div>`).join('')}</div><p class="muted small">Porcentaje de los días de clases del mes que perdió el curso, considerando a todos sus estudiantes.${l.some(m => m.estimado) ? ' Los días de clases de algunos meses son estimados: se ajustan en Administración › Variables.' : ''}</p>`;
+  },
+
   // ---------------- 4. TEXTO ↔ HOJA TIPO WORD ----------------
   /** Texto guardado → bloques: título, párrafo, lista (con subniveles) o fuente. */
   trParse(texto) {
     const out = []; let base = null;
-    String(texto || '').replace(/\r/g, '').split('\n').forEach(linea => {
+    iaLimpia(texto || '').replace(/\r/g, '').split('\n').forEach(linea => {
       const l = linea.trim(); if (!l) return;
       if (/^\(Fuente/.test(l)) { base = null; return out.push({ t: 'f', x: l }); }
       const v = linea.match(/^(\s*)(?:[•●▪–-]|\*(?!\*))\s+(.+)$/), n = v ? null : linea.match(/^(\s*)(\d{1,2})[.)]\s+(.+)$/);
@@ -237,12 +315,19 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten ${course}:
     }
     const otros = c.can ? `${c.datos ? `<button type="button" class="btn btn--sm" onclick="${c.datos}">${ico('wand-2')}${t ? 'Agregar' : 'Usar'} datos de la plataforma</button>` : ''}` : '';
     if (t && c.tarjetas) return this.trTarjetas(t);
-    if (t) return `<div class="wd wd--ver"><div class="wd__mesa"><div class="wd__hoja">${this.trHtml(this.trParse(mesesES(t)))}</div></div></div>
-      ${c.can ? `<div class="row-actions"><button type="button" class="btn btn--sm" onclick="app.wdAbrir(${u})">${ico('pen-line')}Editar</button>${c.ia ? `<button type="button" class="btn btn--sm btn--ia" onclick="${c.ia}">${ico('sparkles')}${esc(c.iaTxt || 'Analizar con IA')}</button>` : ''}${otros}</div>` : ''}`;
+    // Si el punto ya tiene un análisis con IA, la zona para escribir queda plegada
+    if (c.oculto && !t) return c.can ? `<div class="row-actions wd-mini"><button type="button" class="btn btn--sm btn--ghost" onclick="app.wdAbrir(${u})">${ico('pen-line')}Agregar un texto propio</button>${c.ia ? `<button type="button" class="btn btn--sm btn--ghost" onclick="${c.ia}">${ico('sparkles')}Volver a analizar con IA</button>` : ''}</div>` : '';
+    if (c.oculto) return `<details class="wd-mas"><summary>${ico('file-text')}Ver el texto escrito por el equipo</summary>${this.wdVer(t, c, u, otros)}</details>`;
+    if (t) return this.wdVer(t, c, u, otros);
     if (!c.can) return '<p class="muted small">Sin registro.</p>';
     return `<div class="wd-elegir"><p><strong>¿Cómo quiere completar este punto?</strong></p><div class="wd-elegir__op">
         <button type="button" class="wd-op" onclick="app.wdAbrir(${u})">${ico('pen-line')}<span><strong>Escribir</strong><small>Se abre una hoja en blanco</small></span></button>
         ${c.ia ? `<button type="button" class="wd-op wd-op--ia" onclick="${c.ia}">${ico('sparkles')}<span><strong>${esc(c.iaTxt || 'Con IA')}</strong><small>La IA propone y usted corrige</small></span></button>` : ''}</div>${otros ? `<div class="row-actions">${otros}</div>` : ''}</div>`;
+  },
+  /** Texto guardado como documento, con sus botones. */
+  wdVer(t, c, u, otros) {
+    return `<div class="wd wd--ver"><div class="wd__mesa"><div class="wd__hoja">${this.trHtml(this.trParse(mesesES(t)))}</div></div></div>
+      ${c.can ? `<div class="row-actions"><button type="button" class="btn btn--sm" onclick="app.wdAbrir(${u})">${ico('pen-line')}Editar</button>${c.ia ? `<button type="button" class="btn btn--sm btn--ia" onclick="${c.ia}">${ico('sparkles')}${esc(c.iaTxt || 'Analizar con IA')}</button>` : ''}${otros}</div>` : ''}`;
   },
   wdPintar(uid) { document.querySelectorAll('[data-wd]').forEach(n => { if (n.dataset.wd === uid) n.innerHTML = this.wdInner(uid); }); icons(); },
   wdCaja(uid) { return [...document.querySelectorAll('[data-wd]')].find(n => n.dataset.wd === uid); },
@@ -267,7 +352,7 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten ${course}:
   // ---------------- 5. ANÁLISIS EN TARJETAS ----------------
   /** Título + bloques → tarjeta. Los meses se muestran con su etiqueta. */
   trTarjeta(titulo, cuerpo) {
-    const [tipo, , ic, tono] = trTipoBloque(titulo), ancho = tipo === 'texto' || tipo === 'clave' && cuerpo.every(b => b.t === 'p');
+    const [tipo, , ic, tono] = trTipoBloque(titulo), ancho = tipo === 'texto' || tipo === 'proy' || tipo === 'clave' && cuerpo.every(b => b.t === 'p');
     const meses = tipo === 'meses' && cuerpo.every(b => b.t === 'li');
     const html = meses ? `<ul class="tr-meses">${cuerpo.map(b => { const m = b.x.match(/^([^:]{3,40}):\s*(.*)$/); return `<li>${m ? `<span class="tr-mes">${esc(m[1].split(/([\s,/–-]+)/).map(p => { const n = mesNombre(p); return MES_ES.includes(n) ? capital(n) : p; }).join(''))}</span><span>${esc(m[2])}</span>` : `<span>${esc(b.x)}</span>`}</li>`; }).join('')}</ul>` : this.trHtml(cuerpo);
     return `<div class="reu-ia__card tr-tj" data-tone="${tono}" data-b="${tipo}" ${ancho ? 'data-ancho' : ''}><h4>${ico(ic)}${esc(titulo)}</h4>${html}</div>`;
@@ -280,10 +365,10 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten ${course}:
   },
   /** Respuesta JSON de la IA → texto con títulos (mismo orden en todos los apartados). */
   trIaTexto(j, conv, sig) {
-    const li = l => (Array.isArray(l) ? l : l ? [l] : []).map(x => typeof x === 'string' ? x : x.mes ? `${capital(mesNombre(x.mes))}: ${x.motivo || ''}` : [x.accion || x.titulo, x.como || x.detalle].filter(Boolean).join(': ')).map(x => `• ${String(x).replace(/\s*\n\s*/g, ' ').replace(/^[•-]\s*/, '')}`).join('\n');
+    const li = l => (Array.isArray(l) ? l : l ? [l] : []).map(iaItem).filter(Boolean).map(x => `• ${String(x).replace(/\s*\n\s*/g, ' ').replace(/^[•-]\s*/, '')}`).join('\n');
     const b = (t, x) => x ? `${t}:\n${x}` : '';
     return [b('Cómo cierra el curso', String(j.cierre || j.analisis || j.texto || '').trim()), b('Puntos clave', li(j.puntos_clave || j.puntos)), conv ? b('Principales problemas de convivencia', li(j.problemas_principales)) : '',
-      b(sig ? `Proyección para ${sig}` : 'Lo que deja este curso', String(j.proyeccion || '').trim()), b('Amenazas si no se actúa', li(j.amenazas_si_no_se_actua)), b('Meses más críticos', li(j.meses_criticos)),
+      b(sig ? `Proyección para ${sig}` : 'Lo que deja este curso', iaProyTexto(j.proyeccion)), b('Amenazas si no se actúa', li(j.amenazas_si_no_se_actua)), b('Meses más críticos', li(j.meses_criticos)),
       b(sig ? 'Recomendaciones para el próximo año' : 'Recomendaciones para el colegio', li(j.recomendaciones))].filter(Boolean).join('\n\n');
   },
   /** Pie común de los análisis: editar, usar en el apartado, revisar o descartar. */
@@ -343,14 +428,13 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten ${course}:
           reco([P.length + E.length ? 'Plan de Acompañamiento Individual desde marzo para quienes el consejo promueva (Decreto 67, art. 11), con pocas metas y revisión mensual con el estudiante.' : '', c('asis') + c('ambas') ? 'Entrevista con la familia para entender por qué falta y acordar una acción concreta (transporte, salud, horarios), con contacto el mismo día de cada ausencia.' : '', c('notas') + c('ambas') ? 'Evaluar con tareas prácticas y retroalimentación, para saber qué puede hacer con apoyo y no solo la nota final.' : '', !(P.length + E.length + c('asis') + c('notas') + c('ambas')) ? 'Revisar con el profesor(a) jefe los apoyos ya acordados y su continuidad.' : ''])];
       },
       asistencia: () => {
-        const mes = {}; a.activos.forEach(s => Object.entries(s.inasistenciasMensuales || {}).forEach(([m, v]) => { mes[m] = (mes[m] || 0) + (parseInt(v) || 0); }));
-        const top = Object.entries(mes).filter(x => x[1]).sort((p, q) => q[1] - p[1]).slice(0, 3), ina = a.activos.reduce((t, s) => t + (s.asistencia.inasistencias || 0), 0), dj = a.activos.reduce((t, s) => t + (s.asistencia.diasJustificados || 0), 0), atr = a.activos.reduce((t, s) => t + (s.asistencia.atrasos || 0), 0);
-        const lim = a.activos.filter(s => s.asistencia.real >= 85 && s.asistencia.real < 90).sort((p, q) => p.asistencia.real - q.asistencia.real), b = a.asistencia.length, sinJ = Math.max(0, ina - dj);
+        const top = this.asisMesesTop(a.activos, anio), ina = a.activos.reduce((t, s) => t + (s.asistencia.inasistencias || 0), 0), dj = a.activos.reduce((t, s) => t + (s.asistencia.diasJustificados || 0), 0), atr = a.activos.reduce((t, s) => t + (s.asistencia.atrasos || 0), 0);
+        const lim = a.activos.filter(s => s.asistencia.real >= 85 && s.asistencia.real < 90).sort((p, q) => p.asistencia.real - q.asistencia.real), b = a.asistencia.length;
         return [`El curso cierra con ${a.promAsis} % de asistencia promedio. ${b ? `${est(b)} (${pc(b)} %) ${b === 1 ? 'está' : 'están'} bajo 85 %, el mínimo para ser promovido` : 'Nadie está bajo 85 %, el mínimo para ser promovido'}${lim.length ? `, y ${est(lim.length)} ${b ? 'más ' : ''}${lim.length === 1 ? 'está' : 'están'} en el límite (85 % a 89 %)` : ''}.`,
           B('Bajo 85 % de asistencia', a.asistencia.map(s => `${n(s)}: ${this.asisTexto(s)}, ${pl(s.asistencia.inasistencias, 'día ausente', 'días ausente')}`)), B('En el límite, conviene vigilar', lim.slice(0, 10).map(s => `${n(s)}: ${s.asistencia.real} %`)),
-          B('Cuándo y cómo faltan', [top.length ? `Más ausencias en ${y(top.map(([m, v]) => `${mesNombre(m)} (${v} días entre todos)`))}` : '', ina ? `${pc(dj, ina)} % de los días de ausencia está justificado; ${sinJ} días sin justificar` : '', atr ? `${pl(atr, 'atraso', 'atrasos')} en el año` : '']),
+          B('Cuándo y cómo faltan', [top.length ? `Meses con mayor inasistencia: ${y(top.map(m => `${m.mes} (${co(m.pct)} %)`))}` : '', ina ? `${pc(dj, ina)} % de las ausencias está justificado y ${100 - pc(dj, ina)} % no` : '', atr ? `${pl(atr, 'atraso', 'atrasos')} en el año` : '']),
           B(SIGNIFICA, [ina ? `En promedio, cada estudiante perdió ${co((ina / N).toFixed(1))} días de clases.` : '', b && pc(b) >= 20 ? 'La ausencia es un problema del curso, no de algunas familias: conviene revisar qué hace que quieran o puedan venir.' : b ? 'La ausencia se concentra en pocos estudiantes: requiere trabajo caso a caso con cada familia.' : 'La asistencia es una fortaleza: indica vínculo con el colegio y permite trabajar con continuidad.', ina && pc(dj, ina) < 50 ? 'Más de la mitad de las ausencias no tiene justificación: no sabemos la causa, y sin causa no se puede ayudar.' : '']),
-          reco([b ? 'Reunirse en marzo con las familias de quienes estuvieron bajo 85 %, para acordar apoyos según la causa y no solo advertir.' : 'Reconocer al curso por su asistencia y mantener lo que lo hace querer venir.', top.length ? `Preparar con anticipación ${y(top.map(([m]) => mesNombre(m)))}: actividades en que cada estudiante tenga un rol que el grupo necesite.` : '', lim.length ? 'Avisar temprano a quienes quedaron en el límite: con pocas ausencias más dejan de cumplir el requisito.' : ''])];
+          reco([b ? 'Reunirse en marzo con las familias de quienes estuvieron bajo 85 %, para acordar apoyos según la causa y no solo advertir.' : 'Reconocer al curso por su asistencia y mantener lo que lo hace querer venir.', top.length ? `Preparar con anticipación ${y(top.map(m => m.mes))}: actividades en que cada estudiante tenga un rol que el grupo necesite.` : '', lim.length ? 'Avisar temprano a quienes quedaron en el límite: con pocas ausencias más dejan de cumplir el requisito.' : ''])];
       },
       disciplina: () => {
         const D = a.disciplina; if (!D.length) return ['No se registran protocolos, faltas graves ni anotaciones negativas reiteradas.', B(SIGNIFICA, ['El curso resuelve sus diferencias sin llegar a situaciones graves. Conviene anotar qué acuerdos o rutinas lo hicieron posible para mantenerlos.'])];
@@ -375,7 +459,7 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten ${course}:
         reco(['Reunión de traspaso entre la dupla psicosocial y el nuevo profesor(a) jefe, solo con lo necesario para acompañar.', 'Definir para cada estudiante un adulto de referencia y qué lo ayuda a sentirse seguro.'])] : [],
       pie: () => {
         if (!a.pie.length) return []; const lim = new Date(); lim.setMonth(lim.getMonth() - 6); const viejos = a.pie.filter(x => !x.ultima || new Date(x.ultima) < lim), sin = a.pie.filter(x => !x.docs);
-        return [`${est(a.pie.length)} (${pc(a.pie.length)} % del curso) ${a.pie.length === 1 ? 'recibe' : 'reciben'} apoyo del Programa de Integración Escolar.`,
+        return [`${est(a.pie.length)} (${pc(a.pie.length)} % del curso) ${a.pie.length === 1 ? 'recibe' : 'reciben'} apoyo del Programa de Integración Escolar. ${(p => `Su asistencia promedio es ${p.prom} %${p.resto === null ? '' : ` (el resto del curso: ${p.resto} %)`} y ${p.bajo85 ? `${est(p.bajo85)} PIE ${p.bajo85 === 1 ? 'está' : 'están'}` : 'ninguno está'} bajo 85 %.`)(this.asisPie(a))}`,
           B('Estudiantes con apoyo PIE', a.pie.map(x => `${n(x.s)}: ${x.tipos.join(', ') || 'documentos PIE'}; último registro ${fmtDate(x.ultima) || 'sin fecha'}`)), B('Información por actualizar', [viejos.length ? `Sin registro en los últimos 6 meses: ${y(viejos.slice(0, 8).map(x => n(x.s)))}` : '', sin.length ? `Sin documentos cargados: ${y(sin.slice(0, 8).map(x => n(x.s)))}` : '']),
           B(SIGNIFICA, [viejos.length ? 'Con información antigua, los apoyos de marzo podrían no responder a cómo está hoy el estudiante.' : 'La información está al día: los apoyos se pueden planificar desde el primer día.']),
           reco(['Traspasar qué ayuda a cada estudiante a participar (tiempos, apoyos visuales, formas de responder), no solo su diagnóstico.', 'Planificar en conjunto, educador(a) diferencial y docente, con distintas formas de aprender y de demostrar lo aprendido para todo el curso.', viejos.length ? 'Agendar en marzo las reevaluaciones pendientes.' : ''])];

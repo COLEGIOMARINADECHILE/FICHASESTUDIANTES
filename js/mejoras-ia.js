@@ -52,7 +52,7 @@ Object.assign(app, {
   },
   /** Interpretación con IA: hallazgo, interpretación y qué hacer, cada uno en su línea. */
   trInterpHtml(texto) {
-    const lineas = String(texto || '').split(/\n+/).map(l => l.trim()).filter(Boolean);
+    const lineas = iaLimpia(texto || '').split(/\n+/).map(l => l.trim()).filter(Boolean);
     return lineas.map(l => { const m = l.match(/^(Hallazgo|Interpretaci[oó]n|Qu[eé] hacer|Rol)\s*:\s*(.*)$/i); return m ? `<p class="tr-interp__fila" data-k="${esc(m[1].toLowerCase().slice(0, 4))}"><strong>${esc(m[1])}</strong><span>${esc(m[2])}</span></p>` : `<p>${esc(l)}</p>`; }).join('');
   },
 

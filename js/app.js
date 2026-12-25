@@ -581,6 +581,11 @@ window.app = {
       }
     });
   },
+  async saveDaysMes() {
+    const m = {}; document.querySelectorAll('[data-dcm]').forEach(i => { const n = parseInt(i.value); if (n > 0 && n <= 23) m[i.dataset.dcm] = n; });
+    try { await DB.saveVars({ diasClaseMes: { ...(State.variables.diasClaseMes || {}), [today().slice(0, 4)]: m } }); toast('Días de clases por mes guardados'); this.render(); }
+    catch (e) { toast(e.message, 'error'); }
+  },
   async saveDays(v) {
     const n = parseInt(v);
     if (!n || n < 1) return toast('Ingrese un número de días válido', 'error');
@@ -1449,7 +1454,10 @@ window.app = {
       <div class="row-field"><input id="nv-${type}" class="input" placeholder="${ph}" aria-label="${ph}"><button class="btn" onclick="app.addVar('${type}')">Añadir</button></div></section>`;
     return `<section class="panel"><div class="panel__head"><h2>${ico('calendar-clock')}Días totales de clases (anual)</h2></div>
       <p class="muted">Número de días hábiles del año escolar. Se usa para calcular el porcentaje de asistencia.</p>
-      <div class="row-field"><input type="number" id="cfg-school-days" class="input input--num num" value="${State.variables.diasTotalesClases || 180}" aria-label="Días de clases"><button class="btn btn--primary" onclick="app.saveDays(el('cfg-school-days').value)">Guardar días</button></div></section>
+      <div class="row-field"><input type="number" id="cfg-school-days" class="input input--num num" value="${State.variables.diasTotalesClases || 180}" aria-label="Días de clases"><button class="btn btn--primary" onclick="app.saveDays(el('cfg-school-days').value)">Guardar días</button></div>
+      <details class="wd-mas"><summary>${ico('calendar-days')}Días de clases de cada mes (${today().slice(0, 4)})</summary><p class="muted small">Con ellos se calcula el porcentaje de inasistencia mensual. Si deja un mes vacío, se usa la estimación que aparece en gris.</p>
+        <div class="months">${MESES.map(k => `<label class="month"><span class="month__label">${k}</span><input type="number" min="1" max="23" class="input num" data-dcm="${k}" aria-label="Días de clases de ${mesNombre(k)}" placeholder="${this.asisDiasClase(k, today().slice(0, 4)).dias}" value="${esc(((State.variables.diasClaseMes || {})[today().slice(0, 4)] || {})[k] || '')}"></label>`).join('')}</div>
+        <div class="row-actions"><button type="button" class="btn btn--sm btn--primary" onclick="app.saveDaysMes()">Guardar días por mes</button></div></details></section>
       <div class="grid-2">${list('Tipos de entrevista o documento', 'int', State.variables.interviewTypes, 'Nueva opción...')}${list('Profesionales y cargos', 'prof', State.variables.professionals, 'Nuevo profesional...')}</div>`;
   },
   admin_logo() {

@@ -1,4 +1,4 @@
-﻿VERSION 2027-01-05b  (se ve debajo del menú lateral)
+﻿VERSION 2027-01-06a  (se ve debajo del menú lateral)
 
 1) SUBA ESTOS ARCHIVOS A GITHUB, TODOS JUNTOS, respetando las carpetas:
  - index.html
@@ -21,7 +21,7 @@
  - js\buscador.js
  - manual\manual-completo.html
 
-2) Code.gs SÍ cambia (arregla el error de la IA y permite ver y probar cada clave). Está en la carpeta:
+2) Code.gs: si ya pegó el de la versión 2027-01-05b, NO hace falta pegarlo otra vez. Si no lo ha pegado, hágalo (arregla el error de la IA y permite ver y probar cada clave). Está en la carpeta:
    PARA SUBIR\2_APPS_SCRIPT (pegar Code.gs)\Code.gs
    Péguelo completo en Apps Script > Guardar > Implementar > Gestionar implementaciones > lápiz > Nueva versión > Implementar.
    NO suba Code.gs a GitHub.

@@ -2334,3 +2334,12 @@ button.asj-chip{cursor:pointer;font:inherit}button.asj-chip:hover{filter:brightn
 .ai-key__txt { flex: 1; min-width: 12rem; }
 .ai-key__txt > span { display: block; }
 .ai-key__est { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+
+/* Zona de escritura plegada y proyección */
+.wd-mas > summary { display: flex; align-items: center; gap: 0.4rem; cursor: pointer; font-size: 0.9rem; color: var(--color-heading); padding: 0.4rem 0; }
+.wd-mas > summary svg { width: 1rem; height: 1rem; }
+.month .input { width: 100%; min-width: 0; padding-inline: 0.3rem; text-align: center; }
+.tr-conc__card[data-bloque="proyeccion"] { grid-column: 1 / -1; }
+.tr-conc__card[data-bloque="proyeccion"] .reu-ia__txt { white-space: pre-line; }
+.tr-auto .months { grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); }
+.tr-auto .month__num { font-size: 1rem; white-space: nowrap; }
