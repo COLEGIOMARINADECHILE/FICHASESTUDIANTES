@@ -80,6 +80,8 @@ Object.assign(app, {
           s.addShape(p.ShapeType.rect, { x: c * sz, y: y + r * sz, w: sz, h: sz, fill: { color: col }, line: { color: col, width: 0 } });
         }
       },
+      /** Tamaño de letra para que un título quepa en una línea. */
+      letraTit(t, w, max, min) { return Math.max(min, Math.min(max, Math.floor(w * 72 / (Math.max(1, String(t).length) * 0.56)))); },
       base(titulo, sub) {
         const s = p.addSlide();
         s.background = { color: E.fondo };
@@ -88,7 +90,7 @@ Object.assign(app, {
         else if (E.diseno === 'lateral') s.addShape(p.ShapeType.rect, { x: 0, y: 0, w: 0.22, h: H, fill: { color: E.primario }, line: { color: E.primario } });
         else s.addShape(p.ShapeType.rect, { x: 0, y: 0, w: W, h: 0.18, fill: { color: E.primario }, line: { color: E.primario } });
         s.addShape(p.ShapeType.rect, { x: 0.5, y: 0.98, w: 1.1, h: 0.07, fill: { color: E.acento }, line: { color: E.acento } });
-        s.addText(E.diseno === 'circulo' ? String(titulo).toUpperCase() : titulo, { x: 0.5, y: 0.32, w: 10.9, h: 0.66, fontFace: E.titulo, fontSize: 28, bold: true, color: E.primario });
+        s.addText(E.diseno === 'circulo' ? String(titulo).toUpperCase() : titulo, { x: 0.5, y: 0.32, w: 10.9, h: 0.66, fontFace: E.titulo, fontSize: k.letraTit(titulo, E.diseno === 'circulo' ? 9 : 10.6, 28, 15), bold: true, color: E.primario });
         if (sub) s.addText(sub, { x: 0.5, y: 1.08, w: 10.9, h: 0.42, fontFace: E.cuerpo, fontSize: 15, color: E.texto });
         k.logoEn(s, W - 1.35, 0.25, 0.95, 1.05);
         if (k.pie) s.addText(k.pie, { x: 0.5, y: H - 0.45, w: 10, h: 0.3, fontFace: E.cuerpo, fontSize: 10, color: E.texto });
@@ -163,7 +165,7 @@ Object.assign(app, {
         const c = color || E.acento, amar = c === 'FACC15' || c === 'FDE047';
         s.addShape(p.ShapeType.roundRect, { x, y, w, h, fill: { color: E.suave }, line: { color: c, width: 1.5 }, rectRadius: 0.12 });
         s.addShape(p.ShapeType.rect, { x: x + 0.06, y: y + 0.06, w: w - 0.12, h: 0.55, fill: { color: c }, line: { color: c } });
-        s.addText(titulo, { x: x + 0.2, y: y + 0.06, w: w - 0.4, h: 0.55, fontFace: E.titulo, fontSize: 17, bold: true, color: amar ? E.primario : 'FFFFFF', valign: 'middle' });
+        s.addText(titulo, { x: x + 0.2, y: y + 0.06, w: w - 0.4, h: 0.55, fontFace: E.titulo, fontSize: k.letraTit(titulo, w - 0.6, 17, 11), bold: true, color: amar ? E.primario : 'FFFFFF', valign: 'middle' });
         s.addText(String(texto || '').trim() || 'Sin información registrada.', { x: x + 0.25, y: y + 0.72, w: w - 0.5, h: h - 0.85, fontFace: E.cuerpo, fontSize: pt, color: E.texto, valign: 'top', fit: 'none', paraSpaceAfter: 5 });
       },
       /** ¿Cabe el texto completo en la caja a ese tamaño de letra? (cuenta los saltos de línea) */
@@ -237,23 +239,26 @@ Object.assign(app, {
       /** Punteos: cada punto en su propia fila con círculo de color; si hay muchos, continúan en otra hoja. */
       puntos(titulo, sub, grupos, destacado = true) {
         const cpl = Math.floor(11.0 * 72 / (16 * 0.5)), LIM = 6.95;
-        const alto = tx => Math.max(0.62, Math.ceil(String(tx).length / cpl) * 0.3 + 0.26);
+        const filas = (tx, n) => String(tx).split('\n').reduce((t, l) => t + Math.max(1, Math.ceil(l.length / n)), 0);
+        const alto = tx => Math.max(0.62, filas(tx, cpl) * 0.32 + 0.26);
         let s = null, y = 0, pag = 0;
         const nueva = () => { s = k.base(pag ? `${titulo} (continuación)` : titulo, pag ? '' : sub); if (destacado) s.background = { color: E.suave }; y = 1.65; pag++; };
         grupos.forEach(g => {
           let cab = false;
           g.items.forEach((tx, i) => {
-            const h = alto(tx), c = g.color || E.acento, amar = c === 'FACC15' || c === 'FDE047';
+            // Un punto muy largo se escribe con letra menor para que no se salga de la hoja
+            const h0 = alto(tx), pt = h0 <= 4.6 ? 16 : [14, 13, 12, 11, 10].find(z => filas(tx, Math.floor(11.0 * 72 / (z * 0.5))) * z * 1.4 / 72 + 0.26 <= 4.6) || 10, h = Math.min(h0, 4.65), lin = String(tx).split('\n'), c = g.color || E.acento, amar = c === 'FACC15' || c === 'FDE047';
             if (!s || y + (cab || !g.t ? 0 : 0.55) + h > LIM) { nueva(); cab = false; }
             if (!cab && g.t) {
-              s.addShape(p.ShapeType.roundRect, { x: 0.5, y, w: 5.2, h: 0.42, fill: { color: c }, line: { color: c }, rectRadius: 0.2 });
-              s.addText(String(g.t).toUpperCase(), { x: 0.65, y, w: 4.9, h: 0.42, fontFace: E.cuerpo, fontSize: 13, bold: true, charSpacing: 1, color: amar ? E.primario : 'FFFFFF', valign: 'middle' });
+              const wt = Math.min(12.3, Math.max(3.2, String(g.t).length * 0.155 + 0.5)), pg = String(g.t).length > 76 ? 11 : 13;
+              s.addShape(p.ShapeType.roundRect, { x: 0.5, y, w: wt, h: 0.42, fill: { color: c }, line: { color: c }, rectRadius: 0.2 });
+              s.addText(String(g.t).toUpperCase(), { x: 0.65, y, w: wt - 0.3, h: 0.42, fontFace: E.cuerpo, fontSize: pg, bold: true, charSpacing: 1, color: amar ? E.primario : 'FFFFFF', valign: 'middle' });
               y += 0.55; cab = true;
             }
             s.addShape(p.ShapeType.roundRect, { x: 0.5, y, w: 12.3, h, fill: { color: E.fondo }, line: { color: c, width: 1.2 }, rectRadius: 0.1 });
             s.addShape(p.ShapeType.ellipse, { x: 0.72, y: y + (h - 0.38) / 2, w: 0.38, h: 0.38, fill: { color: c }, line: { color: c } });
             s.addText(String(i + 1), { x: 0.72, y: y + (h - 0.38) / 2, w: 0.38, h: 0.38, align: 'center', valign: 'middle', fontFace: E.titulo, fontSize: 12, bold: true, color: amar ? E.primario : 'FFFFFF' });
-            s.addText(String(tx), { x: 1.3, y, w: 11.3, h, fontFace: E.cuerpo, fontSize: 16, color: E.texto, valign: 'middle', fit: 'none' });
+            s.addText(lin.length > 1 ? lin.map((l, j) => ({ text: l, options: { bold: !j, ...(j ? {} : { color: E.primario }), breakLine: j < lin.length - 1 } })) : String(tx), { x: 1.3, y, w: 11.3, h, fontFace: E.cuerpo, fontSize: pt, color: E.texto, valign: 'middle', fit: 'none' });
             y += h + 0.12;
           });
         });
@@ -261,13 +266,35 @@ Object.assign(app, {
       /** Convierte un texto con "•" o "-" en grupos de punteos (las líneas que terminan en ":" abren un grupo). */
       aPuntos(texto) {
         const grupos = []; let g = { t: '', items: [], color: E.graf[3] };
-        String(texto || '').split(/\n+/).map(l => l.trim()).filter(Boolean).forEach(l => {
+        iaTextoUnido(texto).split(/\n+/).filter(l => l.trim()).forEach(l0 => {
+          const l = l0.trim();
+          // Lo que está dentro de un punto (objetivo, descripción, medios de verificación) va en su misma tarjeta
+          if (/^\s{3,}[•\-–*]\s+/.test(l0) && g.items.length) { g.items[g.items.length - 1] += `\n${l.replace(/^[•\-–*]\s+/, '')}`; return; }
           if (/^[•\-–*]\s+/.test(l)) g.items.push(l.replace(/^[•\-–*]\s+/, ''));
           else if (/:$/.test(l)) { if (g.items.length) grupos.push(g); g = { t: l.replace(/:$/, ''), items: [], color: E.graf[(grupos.length + 2) % E.graf.length] }; }
           else g.items.push(l);
         });
         if (g.items.length) grupos.push(g);
         return grupos;
+      },
+      /** Planes completos: nombre, objetivo, descripción y medios de verificación. Dos por hoja si caben; si no, uno. */
+      planes(titulo, sub, lista) {
+        const izq = g => `Objetivo: ${g.objetivo || 'por completar'}\nDescripción: ${g.detalle || 'por completar'}`, med = g => (g.medios || []).length ? g.medios : ['Por completar'];
+        const der = g => `Medios de verificación\n${med(g).map(m => `•  ${m}`).join('\n')}`, entra = (t, w, h, z) => String(t).split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length * z * 0.5 / (w * 72))), 0) * z * 1.25 / 72 + 0.12 <= h, cabe = (g, h, pt) => entra(izq(g), 7.1, h - 0.8, pt) && entra(der(g), 3.7, h - 0.8, pt);
+        const dibuja = (s, g, n, y, h, pt) => {
+          const c = E.graf[n % E.graf.length], amar = c === 'FACC15' || c === 'FDE047', B = t => ({ text: t, options: { bold: true, color: E.primario } }), nom = `${n + 1}. ${g.titulo}`;
+          s.addShape(p.ShapeType.roundRect, { x: 0.5, y, w: 12.3, h, fill: { color: E.suave }, line: { color: c, width: 1.5 }, rectRadius: 0.1 });
+          s.addShape(p.ShapeType.rect, { x: 0.56, y: y + 0.06, w: 12.18, h: 0.52, fill: { color: c }, line: { color: c } });
+          s.addText(nom, { x: 0.7, y: y + 0.06, w: 11.9, h: 0.52, fontFace: E.titulo, fontSize: k.letraTit(nom, 11.7, 18, 11), bold: true, color: amar ? E.primario : 'FFFFFF', valign: 'middle' });
+          s.addText([B('Objetivo: '), { text: g.objetivo || 'por completar', options: { breakLine: true } }, B('Descripción: '), { text: g.detalle || 'por completar' }], { x: 0.7, y: y + 0.66, w: 7.4, h: h - 0.76, fontFace: E.cuerpo, fontSize: pt, color: E.texto, valign: 'top', fit: 'none', paraSpaceAfter: 4 });
+          s.addShape(p.ShapeType.line, { x: 8.3, y: y + 0.75, w: 0, h: h - 0.95, line: { color: c, width: 1 } });
+          s.addText([{ text: 'Medios de verificación', options: { bold: true, color: E.primario, breakLine: true } }, ...med(g).map((m, j, l) => ({ text: m, options: { bullet: true, breakLine: j < l.length - 1 } }))], { x: 8.45, y: y + 0.66, w: 4.2, h: h - 0.76, fontFace: E.cuerpo, fontSize: pt, color: E.texto, valign: 'top', fit: 'none', paraSpaceAfter: 3 });
+        };
+        for (let i = 0; i < lista.length;) {
+          const s = k.base(i ? `${titulo} (continuación)` : titulo, i ? '' : sub), par = lista.slice(i, i + 2), pt2 = par.length === 2 && [17, 16, 15, 14, 13].find(z => par.every(g => cabe(g, 2.62, z)));
+          if (pt2) { par.forEach((g, j) => dibuja(s, g, i + j, 1.55 + j * 2.75, 2.62, pt2)); i += 2; }
+          else { dibuja(s, lista[i], i, 1.55, 5.3, [20, 19, 18, 17, 16, 15, 14, 13, 12, 11].find(z => cabe(lista[i], 5.3, z)) || 10); i++; }
+        }
       },
       textoLargo(titulo, sub, texto, pt = 20) {
         if ((String(texto).match(/^\s*[•\-–*]\s+/gm) || []).length >= 2) return k.puntos(titulo, sub, k.aPuntos(texto));
@@ -315,8 +342,16 @@ Object.assign(app, {
       }
       const s4 = k.base('Asistencia y convivencia', `Asistencia promedio ${a.promAsis}% · ${a.convivencia.total} registros de convivencia`);
       k.chart(s4, 'doughnut', [{ name: 'Asistencia', labels: ['Bajo 85 %', '85 % a 89 %', '90 % o más'], values: [a.asisDist.bajo85, a.asisDist.entre, a.asisDist.sobre] }], k.chartOpts({ x: 0.5, y: 1.6, w: 6, h: 4.9, holeSize: 55, chartColors: [E.graf[0], E.graf[1], E.graf[2]], showLegend: true, legendPos: 'b', showPercent: true, showTitle: true, title: 'Estudiantes según asistencia', titleColor: E.primario, titleFontSize: 15 }));
-      k.chart(s4, 'bar', [{ name: 'Registros', labels: ['Protocolos', 'Convivencia', 'PIE', 'Observaciones', 'Enfermería'], values: ['proto', 'conv', 'pie', 'obs', 'enf'].map(x => a.registros[x]) }], k.chartOpts({ x: 6.8, y: 1.6, w: 6, h: 4.9, barDir: 'col', chartColors: E.graf, showValue: true, showTitle: true, title: 'Registros del año', titleColor: E.primario, titleFontSize: 15, showLegend: false }));
+      k.chart(s4, 'bar', [{ name: 'Registros', labels: ['Protocolos', 'Convivencia', 'PIE', 'Observaciones', 'Enfermería'], values: ['proto', 'conv', 'pie', 'obs', 'enf'].map(x => a.registros[x]) }], k.chartOpts({ x: 6.8, y: 1.6, w: 6, h: 4.9, barDir: 'col', chartColors: E.graf, showValue: true, showTitle: true, title: 'Registros del año', valAxisMinVal: 0, valAxisMaxVal: Math.max(4, Math.ceil(Math.max(...Object.values(a.registros).map(Number).filter(isFinite)) * 1.2)), valAxisLabelFormatCode: '0', titleColor: E.primario, titleFontSize: 15, showLegend: false }));
       k.lectura(s4, a.asistencia.length ? `${a.asistencia.length} estudiante(s) bajo 85 % de asistencia: requieren seguimiento desde el inicio del año.` : 'Ningún estudiante bajo 85 % de asistencia.');
+      const evo = this.evoDatos(a.activos, State.traspasoCourse, State.traspasoAnio);
+      if (evo) {
+        await this.evoLogo();
+        const s = k.base('Evolución de la asistencia mes a mes', evo.colegio ? 'Porcentaje de asistencia del curso comparado con el promedio del colegio' : 'Porcentaje de asistencia del curso');
+        s.addShape(p.ShapeType.roundRect, { x: 0.5, y: 1.55, w: 12.3, h: 4.85, fill: { color: 'FFFFFF' }, line: { color: E.acento, width: 1 }, rectRadius: 0.08 });
+        s.addImage({ data: this.evoLienzo(evo, 1080, 416, 2).cv.toDataURL('image/png'), x: 0.6, y: 1.62, w: 12.1, h: 4.66, altText: this.evoLectura(evo) });
+        k.lectura(s, this.evoLectura(evo));
+      }
       (() => { const ult = {}; (a.dia || []).filter(d => !['condiciones', 'lector'].includes(d.tipo) && (() => { try { return this.diaCalc({ ...d, columnas: d.columnas || [], estudiantes: d.estudiantes || [] }).areas.length; } catch (e) { return 0; } })()).forEach(d => { const u = ult[d.asignatura]; if (!u || DIA_PERIODOS.indexOf(d.periodo) > DIA_PERIODOS.indexOf(u.periodo)) ult[d.asignatura] = d; }); return Object.values(ult); })().forEach(di => { const c = this.diaCalc({ ...di, columnas: di.columnas || [], estudiantes: di.estudiantes || [] }); if (!c.areas.length) return; const s = k.base(`Resultados DIA · ${di.asignatura}`, di.periodo); k.chart(s, 'bar', [{ name: '% de logro', labels: c.areas.map(x => x.nombre), values: c.areas.map(x => x.pct) }], k.chartOpts({ x: 0.5, y: 1.6, w: 12.3, h: 4.9, barDir: 'bar', chartColors: [E.primario], valAxisMaxVal: 100, showValue: true, dataLabelFormatCode: '0"%"', showLegend: false })); const baja = [...c.areas].sort((x, y) => x.pct - y.pct)[0]; k.lectura(s, `Eje más descendido: ${baja.nombre} (${String(baja.pct).replace('.', ',')} %).`); });
       (a.lector || []).slice(0, 2).forEach(ld => {
         const c = this.lecCalc(ld); if (!c.nCal && !c.nVel) return;
@@ -343,10 +378,7 @@ Object.assign(app, {
       if (d.analisis?.conclusion_general) k.textoLargo('Conclusión', `Revisada por el equipo${d.analisisFecha ? ` · ${fmtDate(d.analisisFecha)}` : ''}`, d.analisis.conclusion_general, 20);
       if ((d.analisis?.alumnos_planes || []).length) { if (conNombres) k.puntos('Estudiantes que requieren plan de acompañamiento', 'Baja asistencia, riesgo de repitencia o PAI (Decreto 67, art. 11)', [{ t: 'Planes sugeridos', color: E.graf[0], items: d.analisis.alumnos_planes }]); else k.puntos('Planes de acompañamiento', 'Cantidades (sin nombres)', [{ t: 'Resumen', color: E.graf[0], items: [`${d.analisis.alumnos_planes.length} estudiante(s) requieren plan de acompañamiento por baja asistencia, riesgo de repitencia o PAI (Decreto 67, art. 11).`] }]); }
       const elegidas = (d.sugerencias || []).filter(s => s.seleccionada);
-      for (let i = 0; i < elegidas.length; i += 3) {
-        const s = k.base(i ? 'Acciones para el próximo año (continuación)' : 'Acciones para el próximo año', i ? '' : `${elegidas.length} acción(es) seleccionadas por el equipo`);
-        elegidas.slice(i, i + 3).forEach((g, j) => { const y = 1.6 + j * 1.75; const c = E.graf[(i + j) % E.graf.length]; s.addShape(p.ShapeType.roundRect, { x: 0.5, y, w: 12.3, h: 1.6, fill: { color: E.suave }, line: { color: c, width: 1.5 }, rectRadius: 0.1 }); s.addText(String(i + j + 1), { x: 0.6, y: y + 0.4, w: 0.75, h: 0.78, align: 'center', fontFace: E.titulo, fontSize: 30, bold: true, color: c === 'FACC15' || c === 'FDE047' ? E.primario : c }); s.addText([{ text: g.titulo, options: { bold: true, breakLine: true, color: E.primario, fontSize: 18 } }, { text: String(g.detalle || '').slice(0, 420), options: { fontSize: 15 } }], { x: 1.45, y: y + 0.08, w: 11.2, h: 1.44, fontFace: E.cuerpo, color: E.texto, valign: 'middle', fit: 'none' }); });
-      }
+      if (elegidas.length) k.planes('Planes para el próximo año', `${elegidas.length} plan(es) seleccionados por el equipo`, elegidas.map(g => ({ ...g, titulo: mesesES(g.titulo), objetivo: mesesES(g.objetivo || ''), detalle: mesesES(g.detalle || '') })));
       await p.writeFile({ fileName: `Presentacion_Traspaso_${String(State.traspasoCourse).replace(/\s+/g, '_')}_${State.traspasoAnio}.pptx` });
       notice({ type: 'success', title: 'Presentación descargada', msg: `Estilo "${E.nombre}". Puede abrirla en PowerPoint o Google Slides, o subirla a Canva.` });
     } catch (e) { console.error(e); notice({ type: 'error', title: 'No se pudo crear la presentación', msg: e.message }); }

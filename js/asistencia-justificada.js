@@ -172,11 +172,11 @@ Object.assign(app, {
     const f = v => String(Math.round(v * 10) / 10).replace('.', ',');
     return { real: f((total - x.inasistencias) / total * 100), con: f(Math.min(100, (total - x.inasistencias + dj) / total * 100)) };
   },
-  /** "78 %" si no justificó nada; "78 % (83 % con 6 días justificados)" si tiene días justificados. */
+  /** "78 %" si no justificó nada; "78 % (83 % con justificativos)" si tiene días justificados. */
   asisTexto(s) {
     const x = s.asistencia || {}; if (!x.diasJustificados) return `${x.real} %`;
     const e = this.asjExactos(s);
-    return `${e.real} % (${e.con} % con ${x.diasJustificados} día${x.diasJustificados === 1 ? '' : 's'} justificado${x.diasJustificados === 1 ? '' : 's'})`;
+    return `${e.real} % (${e.con} % con justificativos)`;
   },
   asisSubHtml(s) {
     const x = s.asistencia || {};

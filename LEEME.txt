@@ -1,27 +1,45 @@
-VERSION 2027-01-07a  (se ve debajo del menú lateral)
+VERSION 2027-01-08a  (se ve debajo del menú lateral)
 
 1) SUBA ESTOS ARCHIVOS A GITHUB, TODOS JUNTOS, respetando las carpetas:
- - index.html
- - sw.js
  - css\app.css
- - js\traspaso-documento.js
- - js\traspaso.js
- - js\traspaso-plus.js
+ - index.html
+ - js\actas-gestion.js
+ - js\acuerdos-alertas.js
+ - js\agenda-entrevistas.js
+ - js\app.js
+ - js\asignar-cursos-persona.js
+ - js\asistencia-justificada.js
+ - js\buscador.js
+ - js\calendario-entrevistas.js
+ - js\cierre-ciclo.js
+ - js\consejo.js
+ - js\consejo-plus.js
+ - js\core.js
+ - js\correos-plantillas.js
  - js\curso-nuevo-ia.js
  - js\cursos-nuevos.js
- - js\riesgos.js
- - js\consejo.js
- - js\export.js
- - js\historial-funcionario.js
- - js\mejoras-ia.js
- - js\cierre-ciclo.js
- - js\presentaciones.js
  - js\dia.js
  - js\docs.js
- - js\app.js
- - js\core.js
- - js\buscador.js
+ - js\entrevistas-firmadas.js
+ - js\entrevistas-informe.js
+ - js\entrevistas-todas.js
+ - js\evolucion-asistencia.js
+ - js\export.js
+ - js\fichas-matricula.js
+ - js\fichas-sin-curso.js
+ - js\firmas-funciones.js
+ - js\historial-funcionario.js
+ - js\logo-isl.js
+ - js\mejoras-ia.js
+ - js\panel-lateral.js
+ - js\prebasica.js
+ - js\presentaciones.js
+ - js\riesgos.js
+ - js\traspaso.js
+ - js\traspaso-documento.js
+ - js\traspaso-plus.js
  - manual\manual-completo.html
+ - sw.js
 
 2) Code.gs: si ya pegó el de la versión 2027-01-05b, NO hace falta pegarlo otra vez. Si no lo ha pegado, hágalo (arregla el error de la IA y permite ver y probar cada clave). Está en la carpeta:
    PARA SUBIR\2_APPS_SCRIPT (pegar Code.gs)\Code.gs

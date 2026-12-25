@@ -288,7 +288,14 @@ Object.assign(app, {
     traspaso() {
       const d = State.trDraft || {}, a = State.trData || app.computeTraspaso(State.traspasoCourse, State.traspasoAnio);
       const n = s => esc(app.formatStudentName(s.name));
-      const graficos = (app._trCharts || []).map(c => { try { return `<img src="${c.toBase64Image('image/png', 1)}" style="width:32%;display:inline-block;margin-right:1%">`; } catch (e) { return ''; } }).join('');
+      // Los gráficos se dibujan de nuevo en grande: los de la pantalla son pequeños y en papel se verían borrosos
+      const graficos = (app._trCharts || []).map((c, i) => { let g = null; try {
+        const cv = document.createElement('canvas'); cv.width = i ? 460 : 940; cv.height = i ? 270 : 330;
+        const o = c.config._config.options, letra = n => ({ ...((n && n.font) || {}), size: 12 }), sc = Object.fromEntries(Object.entries(o.scales || {}).map(([k, s]) => [k, { ...s, ticks: { ...(s.ticks || {}), color: '#1f2937', font: { size: 11 } } }]));
+        const data = { labels: [...c.data.labels], datasets: c.data.datasets.map(({ label, data, backgroundColor, stack }) => ({ label, data: [...data], backgroundColor, stack })) };
+        if (!i) { sc.x = { stacked: true, ticks: { autoSkip: false, maxRotation: 0, color: '#1f2937', font: { size: 10.5 } } }; sc.y = { stacked: true, ticks: { precision: 0, color: '#1f2937' } }; }
+        g = new Chart(cv, { type: c.config.type, data, options: { ...o, ...(i ? {} : { indexAxis: 'x' }), scales: sc, responsive: false, animation: false, devicePixelRatio: 2, plugins: { ...o.plugins, title: { ...o.plugins.title, color: '#16285a', font: { weight: 'bold', size: 14 } }, legend: { ...o.plugins.legend, labels: { boxWidth: 12, color: '#1f2937', font: letra(o.plugins.legend.labels) } } } } });
+        return `<img src="${cv.toDataURL('image/png')}" style="width:${i ? '49%' : '100%'};display:inline-block;${i === 1 ? 'margin-right:2%' : ''}">`; } catch (e) { return ''; } finally { if (g) g.destroy(); } }).join('');
       const listaSimple = (arr, fn) => arr.length ? `<ul>${arr.map(x => `<li>${fn(x)}</li>`).join('')}</ul>` : '<p class="doc-muted">Sin registros.</p>';
       const auto = {
         matricula: `${docKv([[['Matrícula inicial', a.matriculaInicial], ['Matrícula actual', a.activos.length]], [['Se incorporaron', a.incorporados.length], ['Se retiraron', a.retirados.length]]])}
@@ -296,7 +303,7 @@ Object.assign(app, {
           ${a.retirados.length ? docTable(['Retirado', 'Fecha', 'Motivo'], a.retirados.map(s => [n(s), fmtDate(s.fechaRetiro), esc(s.motivoRetiro || '')]), '') : ''}`,
         rendimiento: a.rendimiento.length ? docTable(['Asignatura', 'Bajo 4,0', '%', '4,0 a 5,9', '%', '6,0 o más', '%', 'Promedio'], a.rendimiento.map(r => { const p = v => r.n ? Math.round(v / r.n * 100) : 0; return [esc(r.nombre), r.bajo, p(r.bajo), r.medio, p(r.medio), r.alto, p(r.alto), `<strong>${String(r.promedio).replace('.', ',')}</strong>`]; }), '', 'doc-table--center') : '<p class="doc-muted">Sin notas cargadas.</p>',
         riesgo: app.trSituacionPdf(a) + (() => { const x = a.situacion, ya = new Set([...x.reprobados, ...x.promovidos, ...x.pendientes].map(y => String(y.s.id))), otros = a.riesgo.filter(y => !ya.has(String(y.s.id))); return otros.length ? `<p><strong>En riesgo, aunque cumplen los requisitos:</strong></p>${listaSimple(otros, y => `${n(y.s)}: ${esc(y.motivos.join(', '))}`)}` : ya.size ? '' : '<p class="doc-muted">Ningún estudiante reprueba ni está en riesgo con los datos registrados.</p>'; })(),
-        asistencia: listaSimple(a.asistencia, s => `${n(s)}: ${app.asisTexto(s)} (${s.asistencia.inasistencias} inasistencias)`) + (m => m.length ? `<p><strong>Inasistencia de cada mes (% de los días de clases del mes, todo el curso)</strong></p>${docTable(m.map(x => x.k), [m.map(x => `${String(x.pct).replace('.', ',')} %`)], '', 'doc-table--center')}` : '')(app.asisMeses(a.activos, State.traspasoAnio)),
+        asistencia: listaSimple(a.asistencia, s => `${n(s)}: ${app.asisTexto(s)} de asistencia`) + (m => m.length ? `<p><strong>Asistencia de cada mes (% del curso)</strong></p>${docTable(m.map(x => x.k), [m.map(x => `${pctES(x.asis)} %`)], '', 'doc-table--center doc-table--mes')}` : '')(app.asisMeses(a.activos, State.traspasoAnio)) + app.evoPdf(a),
         disciplina: listaSimple(a.disciplina, x => `${n(x.s)}: ${[x.prot && `${x.prot} protocolo(s)`, x.graves && `${x.graves} falta(s) grave(s)`, x.anot && `${x.anot} anotación(es) negativa(s)`].filter(Boolean).join(', ')}`),
         socioemocional: listaSimple(a.socio, x => `${n(x.s)}: ${esc([x.planes.join(', '), x.apoyos && `${x.apoyos} apoyo(s)`].filter(Boolean).join('. '))}`),
         pie: (p => p.l.length ? `<p><strong>Asistencia promedio de estudiantes PIE:</strong> ${p.prom} %. Bajo 85 %: ${p.bajo85} de ${p.l.length}.</p>` : '')(app.asisPie(a)) + listaSimple(a.pie, x => `${n(x.s)}: ${x.s.asistencia.real} % de asistencia. ${esc(x.tipos.join(', ') || 'Documentos PIE')} (${x.docs} documento(s))`),
@@ -310,7 +317,7 @@ Object.assign(app, {
       const an = d.analisis;
       const interp = k => an?.interpretaciones?.[k] && !d.iaSecciones?.[k] && !(k === 'convivencia' && d.convivenciaIA) ? `<p class="doc-muted"><strong>Interpretación (IA)</strong></p>${app.trPdf(an.interpretaciones[k])}` : '';
       const porIA = k => { const x = k === 'convivencia' ? d.convivenciaIA : d.iaSecciones?.[k]; return x ? `<p style="margin:8px 0 3px"><strong>Análisis con IA</strong> <span class="doc-muted">(${x.revisado ? `revisado por ${esc(x.revisadoPor || '')}` : 'pendiente de revisión'})</span></p>${app.trPdf(k === 'convivencia' ? app.trConvTexto(x) : x.texto)}` : ''; };
-      const analisis = an ? `<div class="doc-avoid">${docH('Conclusión del año y proyección (IA)')}</div>${app.trConcBloques(State.traspasoCourse).map(([k, t, , , tipo]) => { const v = an[k]; if (tipo === 'lista' ? !(v || []).length : !String(v || '').trim()) return ''; return `<div class="doc-avoid"><p style="margin:8px 0 3px;color:${trTipoBloque(t)[4]}"><strong>${esc(t)}</strong></p>${app.trPdf(tipo === 'lista' ? v.map(x => `• ${app.trConcTxt(x)}`).join('\n') : v)}</div>`; }).join('')}
+      const analisis = an ? `<div class="doc-avoid">${docH('Conclusión del año y proyección (IA)')}</div>${app.trConcBloques(State.traspasoCourse).map(([k, t, , , tipo]) => { const v = an[k]; if (tipo === 'lista' ? !(v || []).length : !String(v || '').trim()) return ''; return `<div class="doc-avoid"><p style="margin:8px 0 3px;color:${trTipoBloque(t)[4]}"><strong>${esc(t)}</strong></p>${app.trPdf(tipo === 'lista' ? iaUnir(v).map(x => conSub(app.trConcTxt(x))).join('\n') : v)}</div>`; }).join('')}
         <p class="doc-muted">Interpretación generada con IA a partir de datos agregados y sin identificar a los estudiantes (Ley 19.628 y Ley 21.719). Revisada por el equipo antes de su uso.</p>` : '';
       return {
         filename: `Ficha_Traspaso_${String(State.traspasoCourse).replace(/\s+/g, '_')}_${State.traspasoAnio}.pdf`, title: 'FICHA DE CARACTERIZACIÓN Y TRASPASO',
@@ -413,6 +420,57 @@ Object.assign(app, {
     const alto = Math.max(400, ((elemento && elemento.scrollHeight) || 1200) * 1.12), s = Math.sqrt(7e6 / (anchoPx * alto));
     return Math.round(Math.max(0.7, Math.min(1.5, s)) * 100) / 100;
   },
+  /** Saltos de hoja: no corta líneas, filas, cuadros ni imágenes, y un título nunca queda solo al final de una hoja. */
+  pdfSaltos(caja, ph, evitar) {
+    const y0 = () => caja.getBoundingClientRect().top, SALTO = ['always', 'page', 'left', 'right'], PIEZA = 'li,p,tr,img,h4,.doc-box';
+    const espacio = (e, alto, despues) => {
+      let d; if (e.tagName === 'TR') { d = document.createElement('tr'); d.innerHTML = `<td colspan="50" style="border:0;padding:0;height:${alto}px"></td>`; } else { d = document.createElement(e.tagName === 'LI' ? 'li' : 'div'); d.style.cssText = `display:block;height:${alto}px;margin:0;padding:0;border:0`; }
+      d.dataset.salto = '1'; e.parentNode.insertBefore(d, despues ? e.nextSibling : e);
+    };
+    const titulo = e => e.matches('.doc-h,h3,h4') || (e.tagName === 'P' && e.firstElementChild && e.firstElementChild.tagName === 'STRONG' && e.textContent.trim().length < 110 && !/\.$/.test(e.textContent.trim()));
+    [...caja.querySelectorAll('*')].forEach(e => {
+      if (e.dataset && e.dataset.salto) return;
+      const c = getComputedStyle(e), r = e.getBoundingClientRect(); if (!r.height && !e.matches('.html2pdf__page-break')) return;
+      const top = r.top - y0(); let fin = r.bottom - y0();
+      if (e.matches('.html2pdf__page-break') || SALTO.includes(c.breakBefore) || SALTO.includes(c.pageBreakBefore)) { if (top % ph > 1) espacio(e, ph - top % ph); }
+      else {
+        const tit = titulo(e); if (!tit && !e.matches(evitar) && c.breakInside !== 'avoid' && c.breakInside !== 'avoid-page') return;
+        if (tit) { // el título se mantiene junto a la primera línea o fila que le sigue
+          let s = e, n = null; while (s && s !== caja && !n) { let h = s.nextElementSibling; while (h && !n) { if (h.getBoundingClientRect().height) n = h.matches(PIEZA) && !h.matches('.doc-box') ? h : h.querySelector('li,p,tr,img,h4') || h; h = h.nextElementSibling; } s = s.parentElement; }
+          if (n) { const b = n.getBoundingClientRect().bottom - y0(); if (b - top < ph * 0.7) fin = Math.max(fin, b); }
+        }
+        if (fin - top <= ph && Math.floor((top + 0.5) / ph) !== Math.floor((fin - 0.5) / ph)) espacio(e, ph - top % ph);
+      }
+      if (SALTO.includes(c.breakAfter) || SALTO.includes(c.pageBreakAfter)) { const b = e.getBoundingClientRect().bottom - y0(); if (b % ph > 1) espacio(e, ph - b % ph, true); }
+    });
+  },
+  /** PDF nítido: el documento se fotografía por tramos de pocas hojas en alta resolución (un solo lienzo de 20 hojas obligaba a bajar la calidad y las letras salían borrosas). */
+  async pdfNitido(nodo, base, marcar) {
+    const opt = { ...base, enableLinks: false, pagebreak: { mode: [] } }, w = html2pdf().set(opt).from(nodo);
+    let caja, fondo, hoja; await w.toContainer().get('container').then(x => { caja = x; }).get('overlay').then(x => { fondo = x; }).get('pageSize').then(x => { hoja = x; });
+    this.pdfSaltos(caja, hoja.inner.px.height, base.pagebreak.avoid.concat('img').join(','));
+    const ancho = base.html2canvas.width, ph = hoja.inner.px.height, alto = caja.scrollHeight, n = Math.max(1, Math.ceil((alto - 3) / ph)), esc2 = n > 60 ? 1.5 : n > 30 ? 1.75 : 2, porTramo = Math.max(1, Math.floor(14e6 / (ancho * ph * esc2 * esc2)));
+    const enlaces = [...caja.querySelectorAll('a[href]')].flatMap(a => { const c = caja.getBoundingClientRect(); return [...a.getClientRects()].map(r => ({ u: a.href, x: r.left - c.left, y: r.top - c.top, w: r.width, h: r.height })); });
+    const mini = document.createElement('canvas'); mini.width = 10; mini.height = 2; mini.getContext('2d').fillStyle = '#fff'; mini.getContext('2d').fillRect(0, 0, 10, 2);
+    let pdf; await html2pdf().set(opt).from(mini, 'canvas').toPdf().get('pdf').then(x => { pdf = x; });
+    const mm = hoja.inner.width / ancho, pag = document.createElement('canvas'), cx = pag.getContext('2d');
+    try {
+      for (let i = 0; i < n; i += porTramo) {
+        const y = i * ph, h = Math.min(porTramo * ph, alto - y);
+        if (!document.body.contains(fondo)) document.body.appendChild(fondo);
+        let cv; await w.set({ html2canvas: { ...base.html2canvas, scale: esc2, y, height: h, windowHeight: Math.max(window.innerHeight, 900), ignoreElements: x => x.parentNode === document.body && x !== fondo } }).toCanvas().get('canvas').then(x => { cv = x; });
+        for (let p = i; p < Math.min(n, i + porTramo); p++) {
+          const hp = Math.min(ph, alto - p * ph); pag.width = Math.round(ancho * esc2); pag.height = Math.max(1, Math.round(hp * esc2));
+          cx.fillStyle = '#fff'; cx.fillRect(0, 0, pag.width, pag.height); cx.drawImage(cv, 0, -Math.round((p - i) * ph * esc2));
+          if (p) pdf.addPage();
+          pdf.addImage(pag.toDataURL('image/jpeg', 0.9), 'JPEG', base.margin[1], base.margin[0], hoja.inner.width, hp * mm, undefined, 'FAST');
+        }
+        cv.width = cv.height = 1; await new Promise(r => setTimeout(r, 0));
+      }
+    } finally { if (fondo && fondo.parentNode) fondo.remove(); }
+    enlaces.forEach(l => { const p = Math.floor(l.y / ph); if (p < n) { pdf.setPage(p + 1); pdf.link(base.margin[1] + l.x * mm, base.margin[0] + (l.y - p * ph) * mm, l.w * mm, l.h * mm, { url: l.u }); } });
+    marcar(pdf); await pdf.save(base.filename, { returnPromise: true });
+  },
   async executeExport(opts = {}) {
     const word = State.export.format === 'word' && !opts.forcePdf;
     if (!word && !window.html2pdf) { toast('No se pudo cargar el generador de PDF. Revise su conexión.', 'error'); return false; }
@@ -456,9 +514,9 @@ Object.assign(app, {
     try {
       if (word) { await this.exportWord(el('capture-area'), r.filename, size, landscape, [mv, mh]); return false; }
       // Insignias del colegio y de la entidad sostenedora en el margen superior de TODAS las hojas (la primera ya las trae en su encabezado)
-      const aImagen = img => { try { const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight; c.getContext('2d').drawImage(img, 0, 0); return { d: c.toDataURL('image/png'), w: img.naturalWidth, h: img.naturalHeight }; } catch (e) { return null; } };
+      const aImagen = img => { try { const c = document.createElement('canvas'), r = Math.min(1, 260 / Math.max(img.naturalWidth, img.naturalHeight)); c.width = Math.round(img.naturalWidth * r); c.height = Math.round(img.naturalHeight * r); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return { d: c.toDataURL('image/png'), w: img.naturalWidth, h: img.naturalHeight }; } catch (e) { return null; } };
       const insignias = [...host.querySelectorAll('.doc-header img')].filter(i => i.naturalWidth).map(aImagen).filter(Boolean);
-      const marcar = pdf => { if (!insignias.length) return; const n = pdf.getNumberOfPages(), W = pdf.internal.pageSize.getWidth(), hh = Math.min(9, mv - 3); for (let p = 2; p <= n; p++) { pdf.setPage(p); insignias.slice(0, 2).forEach((im, i) => { const w = hh * im.w / im.h; pdf.addImage(im.d, 'PNG', i === 0 ? mh : W - mh - w, 2, w, hh); }); pdf.setFontSize(8); pdf.setTextColor(90); pdf.text('COLEGIO MARINA DE CHILE', W / 2, 2 + hh / 2 + 1, { align: 'center' }); } };
+      const marcar = pdf => { if (!insignias.length) return; const n = pdf.getNumberOfPages(), W = pdf.internal.pageSize.getWidth(), hh = Math.min(9, mv - 3); for (let p = 2; p <= n; p++) { pdf.setPage(p); insignias.slice(0, 2).forEach((im, i) => { const w = hh * im.w / im.h; pdf.addImage(im.d, 'PNG', i === 0 ? mh : W - mh - w, 2, w, hh, `insignia${i}`, 'FAST'); }); pdf.setFontSize(8); pdf.setTextColor(90); pdf.text('COLEGIO MARINA DE CHILE', W / 2, 2 + hh / 2 + 1, { align: 'center' }); } };
       const base = {
         margin: [mv, mh, mv, mh], filename: r.filename, image: { type: 'jpeg', quality: 0.92 },
         html2canvas: { scale: this.pdfEscala(widthPx, el('capture-area')), useCORS: true, letterRendering: false, backgroundColor: cssVar('--doc-paper') || null, width: widthPx, windowWidth: widthPx, scrollX: 0, scrollY: 0, x: 0, y: 0 },
@@ -478,7 +536,7 @@ Object.assign(app, {
         for (let i = 1; i < partes.length; i++) worker = worker.get('pdf').then(pdf => { pdf.addPage(); }).set(optDe(partes[i])).from(partes[i]).toContainer().toCanvas().toPdf();
         await worker.get('pdf').then(marcar).save();
       } else {
-        await html2pdf().set(base).from(ca).toPdf().get('pdf').then(marcar).save();
+        await this.pdfNitido(ca, base, marcar);
       }
       toast('Descarga completada');
     } catch (e) { console.error(e); toast('Error al generar el PDF', 'error'); }

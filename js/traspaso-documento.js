@@ -58,6 +58,7 @@ const iaItem = x => {
   if (Array.isArray(x)) return x.map(iaItem).filter(Boolean).join('; ');
   if (!x || typeof x !== 'object') return String(x ?? '');
   if (x.mes) return `${capital(mesNombre(x.mes))}: ${iaItem(x.motivo || x.detalle || '')}`;
+  const plan = iaPlan(x); if (plan) return planTexto(plan);
   const h = x.accion || x.titulo || x.aspecto || x.asignatura || x.area, d = x.como || x.detalle || x.motivo || x.sugerencia || x.texto;
   const v = h && d ? [iaItem(h), iaItem(d)] : Object.values(x).map(iaItem).filter(Boolean);
   return v.length > 1 ? `${v[0].replace(/[.:]\s*$/, '')}: ${v.slice(1).join(' ')}` : v[0] || '';
@@ -71,7 +72,7 @@ const iaLimpia = t => {
 };
 /** Limpia toda una respuesta: en una lista de objetos, un objeto que llegó como texto vuelve a ser objeto. */
 const iaDeep = x => {
-  if (Array.isArray(x)) { const obj = x.some(y => y && typeof y === 'object'); return x.map(y => { if (typeof y === 'string' && /^\s*\{/.test(y)) { try { const o = JSON.parse(y); if (obj || o.codigo) return iaDeep(o); } catch (e) { /* se limpia como texto */ } } return iaDeep(y); }); }
+  if (Array.isArray(x)) { x = iaUnir(x); const obj = x.some(y => y && typeof y === 'object'); return x.map(y => { if (typeof y === 'string' && /^\s*\{/.test(y)) { try { const o = JSON.parse(y); if (obj || o.codigo) return iaDeep(o); } catch (e) { /* se limpia como texto */ } } return iaDeep(y); }); }
   return x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, iaDeep(v)])) : typeof x === 'string' ? iaLimpia(x) : x;
 };
 const mesesDeep = x => Array.isArray(x) ? x.map(mesesDeep) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, mesesDeep(v)])) : typeof x === 'string' ? mesesES(x) : x;
@@ -83,9 +84,9 @@ const mesAnioHtml = (id, valor) => {
 };
 
 // ---------------- 2. ENFOQUE COMÚN DE LA IA ----------------
-const IA_PALABRAS = 'VOCABULARIO: no uses la palabra «pico» ni «picos» (en Chile es ofensiva): di «el máximo», «el valor más alto» o «el mes de mayor inasistencia».';
+const IA_PALABRAS = 'VOCABULARIO: no uses la palabra «pico» ni «picos» (en Chile es ofensiva): di «el máximo», «el valor más alto» o «el mes de menor asistencia».';
 const IA_ENFOQUE = `ESPECIALISTA: escribe como especialista del sistema educativo chileno en el tema consultado, con lenguaje técnico y pedagógico, preciso y comprensible para el equipo. Usa únicamente datos del tema: si aparece un dato de otro tema, no lo menciones. Cita normativa chilena solo si es del tema y estás seguro de ella. No escribas JSON ni llaves dentro de los textos.
-CIFRAS DE ASISTENCIA: siempre en porcentaje ("16,8 % de inasistencia en septiembre"); nunca como total de días del curso.
+CIFRAS DE ASISTENCIA: siempre como porcentaje de ASISTENCIA del mes ("83,2 % de asistencia en septiembre"); nunca en días ni en cantidad de inasistencias.
 ENFOQUE DE TODA RECOMENDACIÓN, MEDIDA O SUGERENCIA:
 (1) Aprendizaje profundo: comprender, aplicar en situaciones nuevas y de la vida real, pensar críticamente, colaborar y reflexionar sobre cómo se aprende; nunca "más ejercicios" o "más reforzamiento" sin decir qué cambia.
 (2) Evaluación auténtica, solo si el tema es de aprendizaje, notas, DIA o repitencia: tareas reales con un producto y destinatario, criterios conocidos, retroalimentación y oportunidad de mejorar. No la fuerces en matrícula, asistencia ni convivencia.
@@ -272,37 +273,47 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten el nivel: 
       const fin = `${anio}-${String(i + 3).padStart(2, '0')}-31`, l = alumnos.filter(s => !s.fechaIngreso || String(s.fechaIngreso) <= fin), v = l.map(s => parseInt((s.inasistenciasMensuales || {})[k]) || 0), faltas = v.reduce((t, x) => t + x, 0);
       if (!faltas) return null;
       const c = this.asisDiasClase(k, anio), dias = Math.max(c.dias, ...v);
-      return { k, mes: mesNombre(k), dias, estimado: c.estimado, pct: +(faltas / (l.length * dias) * 100).toFixed(1), conFaltas: Math.round(v.filter(Boolean).length / l.length * 100) };
+      return { k, mes: mesNombre(k), dias, estimado: c.estimado, pct: +(faltas / (l.length * dias) * 100).toFixed(1), asis: +(100 - faltas / (l.length * dias) * 100).toFixed(1), conFaltas: Math.round(v.filter(Boolean).length / l.length * 100) };
     }).filter(Boolean);
   },
   asisMesesTop(alumnos, anio) { return this.asisMeses(alumnos, anio).sort((x, y) => y.pct - x.pct).slice(0, 3); },
-  asisMesesDatos(alumnos, anio) { return Object.fromEntries(this.asisMeses(alumnos, anio).map(m => [capital(m.mes), { inasistencia_pct: m.pct, asistencia_pct: +(100 - m.pct).toFixed(1), estudiantes_que_faltaron_pct: m.conFaltas }])); },
+  asisMesesDatos(alumnos, anio) { return Object.fromEntries(this.asisMeses(alumnos, anio).map(m => [capital(m.mes), { asistencia_pct: m.asis, estudiantes_que_faltaron_pct: m.conFaltas }])); },
   asisProm(l) { return l.length ? Math.round(l.reduce((t, s) => t + s.asistencia.real, 0) / l.length) : null; },
   /** Asistencia solo de los estudiantes PIE. */
   asisPie(a) {
     const l = a.pie.map(x => x.s), otros = a.activos.filter(s => !l.some(x => sameId(x.id, s.id)));
     return { l, prom: this.asisProm(l), resto: this.asisProm(otros), bajo85: l.filter(s => s.asistencia.real < 85).length };
   },
-  asisPieDatos(a) { const p = this.asisPie(a); return p.l.length ? { nota: 'corresponde solo a los estudiantes PIE', asistencia_promedio_pie_pct: p.prom, pie_bajo_85: p.bajo85, asistencia_estudiantes_sin_pie_pct: p.resto, inasistencia_pie_por_mes: this.asisMesesDatos(p.l, State.traspasoAnio) } : undefined; },
+  asisPieDatos(a) { const p = this.asisPie(a); return p.l.length ? { nota: 'corresponde solo a los estudiantes PIE', asistencia_promedio_pie_pct: p.prom, pie_bajo_85: p.bajo85, asistencia_estudiantes_sin_pie_pct: p.resto, asistencia_pie_por_mes: this.asisMesesDatos(p.l, State.traspasoAnio) } : undefined; },
   asisPieHtml(a) {
     const p = this.asisPie(a); if (!p.l.length) return '';
     return `<div class="stats stats--4"><div class="stat" data-tone="pie"><span class="stat__num num">${p.l.length}</span><span class="stat__label">Estudiantes PIE</span></div><div class="stat" data-tone="conv"><span class="stat__num num">${p.prom}%</span><span class="stat__label">Asistencia promedio de estudiantes PIE</span></div><div class="stat" data-tone="proto"><span class="stat__num num">${p.bajo85}</span><span class="stat__label">Estudiantes PIE bajo 85 %</span></div>${p.resto === null ? '' : `<div class="stat"><span class="stat__num num">${p.resto}%</span><span class="stat__label">Asistencia del resto del curso</span></div>`}</div>`;
   },
   asisMesesHtml(alumnos, anio) {
     const l = this.asisMeses(alumnos, anio); if (!l.length) return '';
-    return `<h4>Inasistencia de cada mes</h4><div class="months">${l.map(m => `<div class="month" data-level="${m.pct >= 15 ? 'high' : m.pct >= 10 ? 'mid' : 'low'}" title="${m.dias} días de clases${m.estimado ? ' (estimado)' : ''}"><span class="month__label">${m.k}</span><span class="month__num num">${String(m.pct).replace('.', ',')}%</span></div>`).join('')}</div><p class="muted small">Porcentaje de los días de clases del mes que perdió el curso, considerando a todos sus estudiantes.${l.some(m => m.estimado) ? ' Los días de clases de algunos meses son estimados: se ajustan en Administración › Variables.' : ''}</p>`;
+    return `<h4>Asistencia de cada mes</h4><div class="months">${l.map(m => `<div class="month" data-level="${m.asis < 85 ? 'high' : m.asis < 90 ? 'mid' : 'low'}"><span class="month__label">${m.k}</span><span class="month__num num">${pctES(m.asis)}%</span></div>`).join('')}</div><p class="muted small">Porcentaje de asistencia del curso en cada mes, considerando a todos sus estudiantes. En rojo, bajo 85 %; en amarillo, entre 85 % y 89 %.${l.some(m => m.estimado) ? ' Algunos meses usan un calendario estimado: se ajusta en Administración › Variables.' : ''}</p>${this.evoHtml(alumnos, State.traspasoCourse, anio)}`;
   },
 
   // ---------------- 4. TEXTO ↔ HOJA TIPO WORD ----------------
   /** Texto guardado → bloques: título, párrafo, lista (con subniveles) o fuente. */
   trParse(texto) {
-    const out = []; let base = null;
+    const out = []; let base = null, clave = '';
     iaLimpia(texto || '').replace(/\r/g, '').split('\n').forEach(linea => {
       const l = linea.trim(); if (!l) return;
       if (/^\(Fuente/.test(l)) { base = null; return out.push({ t: 'f', x: l }); }
       const v = linea.match(/^(\s*)(?:[•●▪–-]|\*(?!\*))\s+(.+)$/), n = v ? null : linea.match(/^(\s*)(\d{1,2})[.)]\s+(.+)$/);
-      if (v || n) { const ind = (v || n)[1].length; if (base === null) base = ind; return out.push({ t: 'li', n: ind > base + 1 ? 1 : 0, ord: n ? +n[2] : 0, x: (v ? v[2] : n[3]).trim() }); }
-      base = null;
+      if (v || n) {
+        const ind = (v || n)[1].length; if (base === null) base = ind;
+        // Un punto que la IA dejó partido en varias viñetas («como», «:») se vuelve a unir con el anterior
+        const x = (v ? v[2] : n[3]).trim(), ult = out[out.length - 1], c = x.match(IA_CLAVE);
+        if (v && ult && ult.t === 'li') {
+          if (c) { clave = /^(acci|plan|t[ií]tulo)/.test(c[1]) ? '' : c[1]; return; }
+          if (/^[\s:;,."'{}[\]]*$/.test(x)) return;
+          if (clave) { ult.x = `${ult.x.replace(/[.:]\s*$/, '')}: ${x}`; clave = ''; return; }
+        }
+        clave = '';
+        return out.push({ t: 'li', n: ind > base + 1 ? 1 : 0, ord: n ? +n[2] : 0, x }); }
+      base = null; clave = '';
       const neg = l.match(/^\*\*([^*]+)\*\*:?$/);
       if (neg || (/:$/.test(l) && l.length <= 100 && !/\.\s/.test(l))) return out.push({ t: 'h', x: (neg ? neg[1] : l).replace(/:$/, '').trim().replace(/^((?:Proyección para|Qué conviene hacer en)\s+\d+° (?:Básico|Medio)) [A-Z]$/, '$1') });
       out.push({ t: 'p', x: l });
@@ -312,10 +323,10 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten el nivel: 
   /** Bloques → HTML. modo: 'ver' (hoja), 'editar' (hoja editable) o 'pdf' (documento, solo colores hexadecimales). */
   trHtml(bloques, modo = 'ver') {
     const neg = t => esc(t).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-    const rico = t => { const m = modo === 'editar' ? null : String(t).match(/^([^:.;*]{2,60}):\s+(\S.*)$/); return m ? `<span class="wd-et"${modo === 'pdf' ? ' style="font-weight:bold"' : ''}>${esc(m[1])}:</span> ${neg(m[2])}` : neg(t); };
+    const rico = t => { const m = modo === 'editar' ? null : String(t).match(/^([^:.;*]{2,90}):\s+(\S.*)$/); return m ? `<span class="wd-et"${modo === 'pdf' ? ' style="font-weight:bold"' : ''}>${esc(m[1])}:</span> ${neg(m[2])}` : neg(t); };
     let h = '', pila = [];
     const cerrar = hasta => { while (pila.length > hasta) h += `</li></${pila.pop()}>`; };
-    bloques.forEach(b => {
+    bloques.forEach((b, ib) => {
       if (b.t !== 'li') {
         cerrar(0);
         const tipo = trTipoBloque(b.x);
@@ -327,7 +338,9 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten el nivel: 
       const tag = b.ord ? 'ol' : 'ul', prof = b.n + 1;
       if (pila.length === prof && pila[prof - 1] === tag) h += '</li>';
       else { cerrar(pila.length >= prof ? prof - 1 : pila.length); while (pila.length < prof) { h += `<${tag}>`; pila.push(tag); if (pila.length < prof) h += '<li>'; } }
-      h += `<li>${rico(b.x)}`;
+      // El nombre de un plan (punto que tiene otros dentro) va en negrita
+      const sig = bloques[ib + 1], padre = modo !== 'editar' && !b.n && sig && sig.t === 'li' && sig.n && !/\*\*/.test(b.x);
+      h += `<li>${padre ? `<strong>${esc(b.x)}</strong>` : rico(b.x)}`;
     });
     cerrar(0);
     return h;
@@ -443,7 +456,7 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten el nivel: 
   },
   /** Respuesta JSON de la IA → texto con títulos (mismo orden en todos los apartados). */
   trIaTexto(j, conv, sig) {
-    const li = l => (Array.isArray(l) ? l : l ? [l] : []).map(iaItem).filter(Boolean).map(x => `• ${String(x).replace(/\s*\n\s*/g, ' ').replace(/^[•-]\s*/, '')}`).join('\n');
+    const li = iaLista;
     const b = (t, x) => x ? `${t}:\n${x}` : '';
     return [b(this.cnGrupo && this.cnGrupo(State.traspasoCourse) ? 'Cómo llega el grupo' : 'Cómo cierra el curso', String(j.cierre || j.analisis || j.texto || '').trim()), b('Puntos clave', li(j.puntos_clave || j.puntos)), conv ? b('Principales problemas de convivencia', li(j.problemas_principales)) : '',
       b(sig ? `Proyección para ${sig}` : 'Lo que deja este curso', iaProyTexto(j.proyeccion)), b('Amenazas si no se actúa', li(j.amenazas_si_no_se_actua)), b('Meses más críticos', li(j.meses_criticos)),
@@ -509,9 +522,9 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten el nivel: 
         const top = this.asisMesesTop(a.activos, anio), ina = a.activos.reduce((t, s) => t + (s.asistencia.inasistencias || 0), 0), dj = a.activos.reduce((t, s) => t + (s.asistencia.diasJustificados || 0), 0), atr = a.activos.reduce((t, s) => t + (s.asistencia.atrasos || 0), 0);
         const lim = a.activos.filter(s => s.asistencia.real >= 85 && s.asistencia.real < 90).sort((p, q) => p.asistencia.real - q.asistencia.real), b = a.asistencia.length;
         return [`El curso cierra con ${a.promAsis} % de asistencia promedio. ${b ? `${est(b)} (${pc(b)} %) ${b === 1 ? 'está' : 'están'} bajo 85 %, el mínimo para ser promovido` : 'Nadie está bajo 85 %, el mínimo para ser promovido'}${lim.length ? `, y ${est(lim.length)} ${b ? 'más ' : ''}${lim.length === 1 ? 'está' : 'están'} en el límite (85 % a 89 %)` : ''}.`,
-          B('Bajo 85 % de asistencia', a.asistencia.map(s => `${n(s)}: ${this.asisTexto(s)}, ${pl(s.asistencia.inasistencias, 'día ausente', 'días ausente')}`)), B('En el límite, conviene vigilar', lim.slice(0, 10).map(s => `${n(s)}: ${s.asistencia.real} %`)),
-          B('Cuándo y cómo faltan', [top.length ? `Meses con mayor inasistencia: ${y(top.map(m => `${m.mes} (${co(m.pct)} %)`))}` : '', ina ? `${pc(dj, ina)} % de las ausencias está justificado y ${100 - pc(dj, ina)} % no` : '', atr ? `${pl(atr, 'atraso', 'atrasos')} en el año` : '']),
-          B(SIGNIFICA, [ina ? `En promedio, cada estudiante perdió ${co((ina / N).toFixed(1))} días de clases.` : '', b && pc(b) >= 20 ? 'La ausencia es un problema del curso, no de algunas familias: conviene revisar qué hace que quieran o puedan venir.' : b ? 'La ausencia se concentra en pocos estudiantes: requiere trabajo caso a caso con cada familia.' : 'La asistencia es una fortaleza: indica vínculo con el colegio y permite trabajar con continuidad.', ina && pc(dj, ina) < 50 ? 'Más de la mitad de las ausencias no tiene justificación: no sabemos la causa, y sin causa no se puede ayudar.' : '']),
+          B('Bajo 85 % de asistencia', a.asistencia.map(s => `${n(s)}: ${this.asisTexto(s)} de asistencia`)), B('En el límite, conviene vigilar', lim.slice(0, 10).map(s => `${n(s)}: ${s.asistencia.real} %`)),
+          B('Cuándo y cómo faltan', [top.length ? `Meses con menor asistencia: ${y(top.map(m => `${m.mes} (${pctES(m.asis)} %)`))}` : '', ina ? `${pc(dj, ina)} % de las ausencias está justificado y ${100 - pc(dj, ina)} % no` : '', atr ? `${pl(atr, 'atraso', 'atrasos')} en el año` : '']),
+          B(SIGNIFICA, [top.length ? `La asistencia del curso baja en ${y(top.map(m => m.mes))}: conviene averiguar qué ocurre en esos meses.` : '', b && pc(b) >= 20 ? 'La ausencia es un problema del curso, no de algunas familias: conviene revisar qué hace que quieran o puedan venir.' : b ? 'La ausencia se concentra en pocos estudiantes: requiere trabajo caso a caso con cada familia.' : 'La asistencia es una fortaleza: indica vínculo con el colegio y permite trabajar con continuidad.', ina && pc(dj, ina) < 50 ? 'Más de la mitad de las ausencias no tiene justificación: no sabemos la causa, y sin causa no se puede ayudar.' : '']),
           reco([b ? 'Reunirse en marzo con las familias de quienes estuvieron bajo 85 %, para acordar apoyos según la causa y no solo advertir.' : 'Reconocer al curso por su asistencia y mantener lo que lo hace querer venir.', top.length ? `Preparar con anticipación ${y(top.map(m => m.mes))}: actividades en que cada estudiante tenga un rol que el grupo necesite.` : '', lim.length ? 'Avisar temprano a quienes quedaron en el límite: con pocas ausencias más dejan de cumplir el requisito.' : ''])];
       },
       disciplina: () => {

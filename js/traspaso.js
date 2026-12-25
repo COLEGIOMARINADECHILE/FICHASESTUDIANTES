@@ -195,7 +195,7 @@ Object.assign(app, {
 
 DATOS (JSON): ${jsonCorto(datos, 10000)}
 
-Devuelve SOLO un JSON: {"clima": "Cómo cierra el año la convivencia del curso y qué significa (3 a 5 oraciones)", "patrones": ["Patrones que muestran los datos (2 a 4)"], "problemas_principales": ["Principales problemas (2 a 4)"], "proyeccion": ${IA_PROY(sig)}, "amenazas_si_no_se_actua": ["Consecuencia concreta si no se actúa (2 a 4)"], "meses_criticos": [{"mes": "Mes en español", "motivo": "Por qué"}], "claves_organizacion": [{"accion": "Decisión para organizar el curso", "como": "Cómo hacerla"}], "acciones_preventivas": [{"accion": "Acción formativa", "como": "Cuándo y con quién"}], "trabajo_con_familias": ["..."], "coordinaciones": ["Con quién coordinar y para qué"]}` });
+Devuelve SOLO un JSON: {"clima": "Cómo cierra el año la convivencia del curso y qué significa (3 a 5 oraciones)", "patrones": ["Patrones que muestran los datos (2 a 4)"], "problemas_principales": ["Principales problemas (2 a 4)"], "proyeccion": ${IA_PROY(sig)}, "amenazas_si_no_se_actua": ["Consecuencia concreta si no se actúa (2 a 4)"], "meses_criticos": [{"mes": "Mes en español", "motivo": "Por qué"}], "claves_organizacion": [{"accion": "Decisión para organizar el curso", "como": "Cómo hacerla"}], "acciones_preventivas": ${IA_RECO}, "trabajo_con_familias": ["..."], "coordinaciones": ["Con quién coordinar y para qué"]}` });
       const j = sinLetra(this.trIaDecode(r.json || {}, ctx.mapa), sig), texto = this.trConvTexto(j, sig);
       if (!texto) throw new Error('La IA no devolvió un análisis. Inténtelo nuevamente.');
       d.convivenciaIA = { ...j, texto, fecha: today(), por: State.currentUser.name, revisado: false, huella: this.trHuella(d) };
@@ -207,7 +207,7 @@ Devuelve SOLO un JSON: {"clima": "Cómo cierra el año la convivencia del curso 
   /** Análisis de convivencia como texto con títulos (sirve también para los generados con versiones anteriores). */
   trConvTexto(ci, sig = this.trCursoSig(State.traspasoCourse)) {
     if (!ci) return ''; if (ci.texto) return ci.texto;
-    const li = l => (Array.isArray(l) ? l : l ? [l] : []).map(iaItem).filter(Boolean).map(x => `• ${x}`).join('\n');
+    const li = iaLista;
     return [[this.cnGrupo && this.cnGrupo(State.traspasoCourse) ? 'Cómo llega el grupo en convivencia' : 'Cómo cierra la convivencia del curso', String(ci.clima || '').trim()], ['Patrones que muestran los datos', li(ci.patrones)], ['Principales problemas de convivencia', li(ci.problemas_principales)], ['Situaciones que alertan', li(ci.alertas)], [sig ? `Proyección para ${sig}` : 'Lo que deja este curso', iaProyTexto(ci.proyeccion)], ['Amenazas si no se actúa', li(ci.amenazas_si_no_se_actua)], ['Meses más críticos', li(ci.meses_criticos)],
       ['Claves para organizar el curso', li(ci.claves_organizacion)], ['Acciones preventivas', li(ci.acciones_preventivas)], ['Trabajo con familias', li(ci.trabajo_con_familias)], ['Coordinaciones', li(ci.coordinaciones)]].filter(x => x[1]).map(([t, x]) => `${t}:\n${x}`).join('\n\n');
   },
@@ -226,7 +226,7 @@ Devuelve SOLO un JSON: {"clima": "Cómo cierra el año la convivencia del curso 
     rendimiento: ['jefe(a) de la unidad técnico-pedagógica', 'SOLO calificaciones: promedios por asignatura, distribución de notas (bajo 4,0 / 4,0-5,9 / 6,0 o más), brechas entre asignaturas y prioridades curriculares; no hable de asistencia ni convivencia', 'obs'],
     dia: ['jefe(a) de la unidad técnico-pedagógica', 'SOLO resultados DIA: logro por asignatura y eje, ejes más descendidos, cambio entre momentos y qué habilidades reforzar; compare con los promedios solo para ver coherencia, y use el cuestionario DIA de condiciones únicamente si trae datos', 'obs'],
     riesgo: ['jefe(a) técnico y equipo de convivencia', 'promoción y repitencia (Decreto 67): quiénes reprobaron y repiten, quiénes esperan la resolución del consejo, quiénes fueron promovidos y requieren Plan de Acompañamiento Individual, y quiénes siguen en riesgo; causas (separa asistencia de notas) y acompañamiento distinto para quien repite y para quien avanza', 'warn'],
-    asistencia: ['inspector(a) general y dupla psicosocial', 'SOLO asistencia: % anual del curso, estudiantes bajo 85 %, % de inasistencia de cada mes, atrasos, justificación y trabajo con familias; no hable de notas ni convivencia', 'warn'],
+    asistencia: ['inspector(a) general y dupla psicosocial', 'SOLO asistencia: % anual del curso, estudiantes bajo 85 %, % de asistencia de cada mes, atrasos, justificación y trabajo con familias; no hable de notas ni convivencia', 'warn'],
     disciplina: ['encargado(a) de convivencia escolar', 'SOLO disciplina: protocolos, faltas graves y anotaciones negativas, su evolución por mes, seguimiento y medidas formativas; no hable de notas ni asistencia', 'proto'],
     socioemocional: ['dupla psicosocial', 'SOLO situación socioemocional y económica: planes y apoyos socioemocionales entregados, intervenciones por mes y el cuestionario DIA de condiciones (dimensión socioemocional/convivencia); redes de apoyo; no hable de notas ni asistencia', 'conv'],
     pie: ['coordinador(a) del Programa de Integración Escolar (PIE)', 'SOLO PIE: tipos de apoyo, actualización de evaluaciones y documentos, asistencia de los estudiantes PIE (nunca la del curso) y apoyos que requiere el próximo año', 'pie'],
@@ -276,7 +276,7 @@ Devuelve SOLO un JSON: {"clima": "Cómo cierra el año la convivencia del curso 
     const base = this.trIaDatos(k, a).foco;
     const s = {
       asistencia: () => {
-        return { ...base, promedio_asistencia_anual_pct: a.promAsis, inasistencia_por_mes: this.asisMesesDatos(a.activos, anio), estudiantes_bajo_85: lim(a.asistencia.map(st => ({ codigo: cod(st), asistencia_anual_pct: st.asistencia.real, asistencia_con_justificativos_pct: st.asistencia.conJustificativo, atrasos: st.asistencia.atrasos || 0 }))) };
+        return { ...base, promedio_asistencia_anual_pct: a.promAsis, asistencia_por_mes: this.asisMesesDatos(a.activos, anio), asistencia_promedio_del_colegio_por_mes_pct: (this.evoColegio(anio) || {}).meses, estudiantes_bajo_85: lim(a.asistencia.map(st => ({ codigo: cod(st), asistencia_anual_pct: st.asistencia.real, asistencia_con_justificativos_pct: st.asistencia.conJustificativo, atrasos: st.asistencia.atrasos || 0 }))) };
       },
       rendimiento: () => ({ ...base, estudiantes_con_promedio_bajo: lim(a.activos.map(st => { const r = (st.calificaciones || {})[anio]; if (!r) return null; const pg = num(r.promedioGeneral); if (pg === null || pg >= 4.5) return null; return { codigo: cod(st), promedio_general: pg, asignaturas_bajo_4: (r.asignaturas || []).filter(x => { const f = num(x.valores[x.valores.length - 1]); return f !== null && f < 4; }).length }; }).filter(Boolean)) }),
       dia: () => ({ ...base }),
@@ -304,7 +304,7 @@ TEMA: este apartado trata SOLO de ${tema || 'su propio tema'}. No repitas cifras
 COHERENCIA: cada conclusión y recomendación debe desprenderse de un dato entregado. Distingue causas: a quien falta mucho no se le ayuda con más tareas, y a quien asiste y no aprende no se le ayuda con más llamados por asistencia. Las amenazas son consecuencias concretas para los estudiantes, no frases generales.
 MESES: usa los datos por mes de este tema; si no trae, usa el calendario escolar chileno (marzo adaptación, mayo-junio cierre de semestre y frío, agosto-septiembre cansancio y fiestas, noviembre-diciembre cierre) y aclara que es una estimación. Escribe los meses en español.
 PROYECCIÓN: es una predicción para prevenir. Dedúcela de los datos y del nivel que viene, en lenguaje técnico y pedagógico, exprésala como probabilidad (no como certeza ni como etiqueta) y detalla cómo evitarla.
-PORCENTAJES: hay un % de asistencia ANUAL y un % de inasistencia de CADA MES (días perdidos sobre los días de clases del mes, considerando a todo el grupo): di siempre a cuál te refieres. Más % de inasistencia es menos asistencia. Al hablar de estudiantes PIE usa solo la asistencia de los estudiantes PIE.
+PORCENTAJES: hay un % de asistencia ANUAL y un % de asistencia de CADA MES (considerando a todo el grupo): di siempre a cuál te refieres. Expresa la asistencia siempre en %, nunca en días ni en cantidad de inasistencias. Los meses críticos son los de MENOR % de asistencia; si viene el promedio del colegio, compara con él. Al hablar de estudiantes PIE usa solo la asistencia de los estudiantes PIE.
 OBSERVACIONES DE LOS DOCENTES: si vienen "observaciones_de_los_docentes", intégralas en el análisis (no solo los números): qué confirman, qué explican y en qué difieren de los datos. Señala que provienen de los docentes ("los docentes observan que..."), usa solo las que se relacionan con este tema y no las copies textuales.
 TRAYECTORIA: si viene "trayectoria_de_los_estudiantes", considera de qué cursos vienen y cómo han evolucionado; compara los grupos de origen cuando sean varios.
 PROTECCIÓN DE DATOS (Ley 21.719 de Chile): los estudiantes vienen como códigos (E01, E02...). Si corresponde mencionarlos, usa solo el código exacto; no inventes nombres ni etiquetes; sin diagnósticos clínicos.`;
@@ -336,7 +336,7 @@ ${this.trIaFormato(CONV, sig)}` });
   },
   /** Formato común de respuesta: cierre del año, proyección, amenazas, meses y recomendaciones. */
   trIaFormato(conv, sig) {
-    return `Devuelve SOLO un JSON: {"cierre": "Cómo termina el curso en este tema y qué significa (3 a 5 oraciones)", "puntos_clave": ["Hallazgos que se deducen de los datos (3 a 5)"], ${conv ? '"problemas_principales": ["Principales problemas de convivencia (2 a 4)"], ' : ''}"proyeccion": ${IA_PROY(sig)}, "amenazas_si_no_se_actua": ["Consecuencia concreta para los estudiantes si no se actúa (2 a 4)"], "meses_criticos": [{"mes": "Nombre del mes en español", "motivo": "Por qué es crítico"}], "recomendaciones": [{"accion": "Qué hacer (frase breve)", "como": "Cómo, quién, cuándo y cómo se sabrá que resultó"}]}. Entre 3 y 5 recomendaciones.`;
+    return `Devuelve SOLO un JSON: {"cierre": "Cómo termina el curso en este tema y qué significa (3 a 5 oraciones)", "puntos_clave": ["Hallazgos que se deducen de los datos (3 a 5)"], ${conv ? '"problemas_principales": ["Principales problemas de convivencia (2 a 4)"], ' : ''}"proyeccion": ${IA_PROY(sig)}, "amenazas_si_no_se_actua": ["Consecuencia concreta para los estudiantes si no se actúa (2 a 4)"], "meses_criticos": [{"mes": "Nombre del mes en español", "motivo": "Por qué es crítico"}], "recomendaciones": ${IA_RECO}}. Entre 3 y 4 recomendaciones, cada una como un plan completo con 2 o más medios de verificación.`;
   },
   /** Antes de reemplazar un análisis que alguien editó, se pregunta. */
   trIaReemplaza(x) { return !x || !x.editado || window.confirm('Este análisis fue editado por el equipo. Si continúa, la IA lo reemplaza por uno nuevo y se pierden esos cambios. ¿Desea continuar?'); },
@@ -380,9 +380,9 @@ ${this.trIaFormato(CONV, sig)}` });
     // Cada apartado pide lo suyo: la trayectoria no lleva amenazas y los desafíos sí
     const pide = {
       tray: ['Redacta en 2 párrafos breves cómo comenzó, qué cambió durante el año y cómo termina el curso.', `"puntos_clave": ["Avances y hechos que marcaron el año (3 a 4)"], "proyeccion": ${IA_PROY(sig)}`],
-      fort: ['Redacta en 1 párrafo las fortalezas reales que muestran los datos y los textos, y por qué sirven para aprender.', '"puntos_clave": ["Fortalezas concretas, cada una con el dato u observación que la respalda (3 a 5)"], "recomendaciones": [{"accion": "Cómo aprovechar esa fortaleza el próximo año", "como": "Pasos concretos en el aula"}]'],
-      des: ['Redacta en 1 párrafo los desafíos prioritarios que quedan para el próximo equipo y sus causas probables.', `"puntos_clave": ["Desafíos en orden de prioridad, con el dato que los respalda (3 a 5)"], ${ped ? '' : '"problemas_principales": ["Principales problemas de convivencia (2 a 4)"], '}"amenazas_si_no_se_actua": ["Consecuencia concreta para los estudiantes si no se trabaja (2 a 4)"], "meses_criticos": [{"mes": "Mes", "motivo": "Por qué"}], "recomendaciones": [{"accion": "Qué hacer", "como": "Quién, cuándo y cómo se sabrá que resultó"}]`],
-      foco: ['Explica en 1 párrafo con qué criterio se elige a los estudiantes. Propón a quiénes focalizar usando SOLO los códigos (E01, E02...) que vienen en los datos.', '"estudiantes": [{"codigo": "E01", "motivo": "Motivo con sus datos y apoyo sugerido, en una frase respetuosa"}], "recomendaciones": [{"accion": "Apoyo común", "como": "Cómo organizarlo"}]']
+      fort: ['Redacta en 1 párrafo las fortalezas reales que muestran los datos y los textos, y por qué sirven para aprender. Las recomendaciones (2 o 3) son planes para aprovechar esas fortalezas el próximo año.', `"puntos_clave": ["Fortalezas concretas, cada una con el dato u observación que la respalda (3 a 5)"], "recomendaciones": ${IA_RECO}`],
+      des: ['Redacta en 1 párrafo los desafíos prioritarios que quedan para el próximo equipo y sus causas probables.', `"puntos_clave": ["Desafíos en orden de prioridad, con el dato que los respalda (3 a 5)"], ${ped ? '' : '"problemas_principales": ["Principales problemas de convivencia (2 a 4)"], '}"amenazas_si_no_se_actua": ["Consecuencia concreta para los estudiantes si no se trabaja (2 a 4)"], "meses_criticos": [{"mes": "Mes", "motivo": "Por qué"}], "recomendaciones": ${IA_RECO}`],
+      foco: ['Explica en 1 párrafo con qué criterio se elige a los estudiantes. Propón a quiénes focalizar usando SOLO los códigos (E01, E02...) que vienen en los datos. Las recomendaciones (1 o 2) son planes de apoyo común.', `"estudiantes": [{"codigo": "E01", "motivo": "Motivo con sus datos y apoyo sugerido, en una frase respetuosa"}], "recomendaciones": ${IA_RECO}`]
     }[k.split('_')[0]];
     AI.run(`Completando: ${titulo}`, 'La IA redacta un borrador con los datos del curso...', async () => {
       const r = await API.call('ai', { motivo: `Borrador de «${titulo}», ficha de traspaso ${d.course}`, json: true, prompt: `Actúa como ${ped ? 'jefe(a) técnico-pedagógico' : 'encargado(a) de convivencia escolar'} de un colegio público en Chile. Redacta un borrador para el apartado «${titulo}» (${ayuda}) de la ficha de traspaso del curso ${d.course}, que el profesor(a) jefe revisará y corregirá. ${pide[0]}
@@ -447,7 +447,7 @@ Devuelve SOLO un JSON: {"texto": "Borrador redactado", ${pide[1]}}` });
         ${a.rendimiento.map(r => { const p = v => r.n ? Math.round(v / r.n * 100) : 0; return `<tr><td>${esc(r.nombre)}</td><td class="t-num num" ${r.bajo ? 'data-level="high"' : ''}>${r.bajo}</td><td class="t-num num">${p(r.bajo)}</td><td class="t-num num">${r.medio}</td><td class="t-num num">${p(r.medio)}</td><td class="t-num num">${r.alto}</td><td class="t-num num">${p(r.alto)}</td><td class="t-num"><strong class="num">${String(r.promedio).replace('.', ',')}</strong></td></tr>`; }).join('')}</tbody></table></div>`
         : `<p class="muted small">Aún no hay notas ${esc(State.traspasoAnio)} cargadas para este curso. Use "Cargar notas (PDF)" en el curso.</p>`,
       riesgo: (() => { const x = a.situacion, ya = new Set([...x.reprobados, ...x.promovidos, ...x.pendientes].map(y => String(y.s.id))), otros = a.riesgo.filter(y => !ya.has(String(y.s.id))); return this.trSituacionHtml(a) + (otros.length || !ya.size ? `<h4>${ya.size ? 'En riesgo, aunque cumplen los requisitos' : 'En riesgo de repitencia'}</h4>${lista(otros, y => `<li>${nombre(y.s)} <span class="muted small">${esc(y.motivos.join(', '))}</span></li>`, 'Ningún estudiante cumple los criterios de riesgo con los datos actuales.')}` : ''); })(),
-      asistencia: lista(a.asistencia, s => `<li>${nombre(s)} <span class="muted small">${this.asisTexto(s)} · ${s.asistencia.inasistencias} inasistencias</span></li>`, 'Ningún estudiante bajo 85 % de asistencia.') + this.asisMesesHtml(a.activos, State.traspasoAnio),
+      asistencia: lista(a.asistencia, s => `<li>${nombre(s)} <span class="muted small">${this.asisTexto(s)} de asistencia</span></li>`, 'Ningún estudiante bajo 85 % de asistencia.') + this.asisMesesHtml(a.activos, State.traspasoAnio),
       disciplina: lista(a.disciplina, x => `<li>${nombre(x.s)} <span class="muted small">${[x.prot && `${x.prot} protocolo(s)`, x.graves && `${x.graves} falta(s) grave(s) o gravísima(s)`, x.anot && `${x.anot} anotación(es) negativa(s)`].filter(Boolean).join(', ')}</span></li>`, 'Sin protocolos, faltas graves ni anotaciones negativas reiteradas.'),
       socioemocional: lista(a.socio, x => `<li>${nombre(x.s)} <span class="muted small">${[x.planes.length && x.planes.join(', '), x.apoyos && `${x.apoyos} intervención(es) de apoyo o derivación`].filter(Boolean).join('. ')}</span></li>`, 'Sin planes ni apoyos socioemocionales registrados.'),
       pie: this.asisPieHtml(a) + lista(a.pie, x => `<li>${nombre(x.s)} <span class="muted small">${x.s.asistencia.real} % de asistencia. ${esc(x.tipos.join(', ') || 'Documentos PIE')}. ${x.ambitos} estrategia(s), ${x.docs} documento(s). Último registro: ${fmtDate(x.ultima) || '-'}</span></li>`, 'Sin estudiantes PIE con planes o documentos cargados.'),
@@ -490,8 +490,8 @@ Devuelve SOLO un JSON: {"texto": "Borrador redactado", ${pide[1]}}` });
 
       <section class="panel">
         <div class="panel__head"><h2>${ico('pie-chart')}Panorama del curso</h2><span class="muted small">Datos de la plataforma</span></div>
-        <div class="grid-3">
-          <div class="chart chart--sm"><canvas id="tr-chart-rend" role="img" aria-label="Rendimiento por asignatura"></canvas></div>
+        <div class="chart" id="tr-caja-rend"><canvas id="tr-chart-rend" role="img" aria-label="Rendimiento por asignatura"></canvas></div>
+        <div class="grid-2">
           <div class="chart chart--sm"><canvas id="tr-chart-asis" role="img" aria-label="Distribución de asistencia"></canvas></div>
           <div class="chart chart--sm"><canvas id="tr-chart-reg" role="img" aria-label="Registros por tipo"></canvas></div>
         </div>
@@ -539,13 +539,15 @@ Devuelve SOLO un JSON: {"texto": "Borrador redactado", ${pide[1]}}` });
     (this._trCharts || []).forEach(c => c.destroy());
     const tone = n => cssVar(`--tone-${n}-ink`);
     const opts = title => ({ maintainAspectRatio: false, animation: false, plugins: { title: { display: true, text: title, color: cssVar('--color-heading'), font: { weight: '600' } }, legend: { position: 'bottom', labels: { boxWidth: 10 } } } });
-    const r = a.rendimiento;
+    // Los nombres de las asignaturas van completos, en varias líneas si hace falta; en pantallas angostas las barras son horizontales
+    const r = a.rendimiento, horiz = el('tr-caja-rend').clientWidth < 700, partido = t => String(t).split(/\s+/).reduce((l, p) => { const u = l.length - 1; if (l.length && (l[u] + ' ' + p).length <= (horiz ? 16 : 13)) l[u] += ' ' + p; else l.push(p); return l; }, []);
+    if (horiz) el('tr-caja-rend').style.height = `${90 + r.length * Math.max(38, 12 + 14 * Math.max(1, ...r.map(x => partido(x.nombre).length)))}px`;
     this._trCharts = [
-      new Chart(el('tr-chart-rend'), { type: 'bar', data: { labels: r.map(x => x.nombre.length > 14 ? x.nombre.slice(0, 13) + '…' : x.nombre), datasets: [
+      new Chart(el('tr-chart-rend'), { type: 'bar', data: { labels: r.map(x => partido(x.nombre)), datasets: [
         { label: 'Bajo 4,0', data: r.map(x => x.bajo), backgroundColor: tone('proto'), stack: 's' },
         { label: '4,0 a 5,9', data: r.map(x => x.medio), backgroundColor: tone('warn'), stack: 's' },
         { label: '6,0 o más', data: r.map(x => x.alto), backgroundColor: tone('conv'), stack: 's' }] },
-        options: { ...opts('Rendimiento por asignatura'), scales: { x: { stacked: true, ticks: { font: { size: 9 } } }, y: { stacked: true, ticks: { precision: 0 } } } } }),
+        options: { ...opts('Rendimiento por asignatura'), indexAxis: horiz ? 'y' : 'x', scales: { [horiz ? 'y' : 'x']: { stacked: true, ticks: { autoSkip: false, maxRotation: 0, font: { size: 11 } } }, [horiz ? 'x' : 'y']: { stacked: true, ticks: { precision: 0 } } } } }),
       new Chart(el('tr-chart-asis'), { type: 'doughnut', data: { labels: ['Bajo 85 %', '85 % a 89 %', '90 % o más'], datasets: [{ data: [a.asisDist.bajo85, a.asisDist.entre, a.asisDist.sobre], backgroundColor: [tone('proto'), tone('warn'), tone('conv')] }] }, options: { ...opts('Asistencia de los estudiantes'), cutout: '58%' } }),
       new Chart(el('tr-chart-reg'), { type: 'bar', data: { labels: ['Protocolos', 'Convivencia', 'PIE', 'Obs. docentes', 'Enfermería'], datasets: [{ label: 'Registros', data: ['proto', 'conv', 'pie', 'obs', 'enf'].map(k => a.registros[k]), backgroundColor: ['proto', 'conv', 'pie', 'obs', 'enf'].map(tone) }] }, options: { ...opts('Registros del año'), plugins: { ...opts('Registros del año').plugins, legend: { display: false } }, scales: { y: { ticks: { precision: 0 } } } } })
     ];
