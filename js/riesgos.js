@@ -190,12 +190,12 @@ Object.assign(app, {
     if (!AI.ready()) return;
     const d = State.rkDraft, a = State.rkData, x = i === undefined ? null : d[k][i], F = ['titulo', 'evidencia', 'medidas', 'amenaza', 'meses', 'responsable', 'seguimiento'];
     if (mejorar && !window.confirm('La IA reemplazará el contenido de este riesgo por una versión más detallada. ¿Continuar?')) return;
-    const ok = await this.iaConsent(`Indicadores del curso ${esc(State.riskCourse)} del ámbito ${k === 'academico' ? 'académico' : 'de convivencia'} y los riesgos ya registrados, sin nombres, RUN ni datos de contacto.`);
+    const ok = await this.iaConsent(`Indicadores del curso ${esc(State.riskCourse)} del ámbito ${k === 'academico' ? 'académico' : 'de convivencia'}, las observaciones de los docentes y los riesgos ya registrados, sin nombres, RUN ni datos de contacto.`);
     if (!ok) return;
     const ctx = this.trIaCtx(a), ctxN = this.nivelContexto(State.riskCourse), an = t => this.anonimizar(String(t || '').slice(0, 900), a.activos);
     const temas = k === 'academico' ? ['rendimiento', 'dia', 'asistencia', 'riesgo', 'pie'] : ['convivencia', 'disciplina', 'socioemocional'];
     const escrito = x ? Object.fromEntries(F.filter(f => String(x[f] || '').trim()).map(f => [f, an(x[f])])) : {};
-    const datos = this.rkConAnio(() => ({ curso: State.riskCourse, nivel: ctxN.nivel, ya_escrito: escrito, datos_por_tema: Object.fromEntries(temas.map(t => [t, this.trIaPaquete(t, a, ctx.cod, false)])) }));
+    const datos = this.rkConAnio(() => ({ curso: State.riskCourse, nivel: ctxN.nivel, ya_escrito: escrito, datos_por_tema: Object.fromEntries(temas.map(t => [t, this.trIaPaquete(t, a, ctx.cod, false)])), ...this.trContexto(a, (State.traspasos || []).find(t => t.id === this.traspasoId(State.riskCourse, State.riskAnio)), k === 'academico' ? 'ped' : 'conv', ctx.cod) }));
     const existentes = d[k].filter(r => r !== x).map(r => an(r.titulo)).filter(Boolean);
     AI.run(x ? 'Completando el riesgo' : 'Proponiendo un riesgo', 'La IA lo redacta completo con los datos del curso...', async () => {
       const r = await API.call('ai', { motivo: `Riesgo ${k === 'academico' ? 'académico' : 'de convivencia'}, ${State.riskCourse}`, json: true, prompt: `Actúa como equipo de gestión (UTP, convivencia escolar y orientación) de un colegio público en Chile. ${Object.keys(escrito).length ? 'Desarrolla el riesgo que está en "ya_escrito", respetando su tema.' : `Elige el riesgo ${k === 'academico' ? 'académico' : 'de convivencia escolar'} más importante que muestran los datos y que aún no está registrado.`} Redáctalo completo y detallado, incluido el título, para PREVENIR situaciones que afecten la trayectoria educativa del curso ${State.riskCourse} (${ctxN.nivel}). Es frecuente en el nivel: ${ctxN.foco}
@@ -235,16 +235,16 @@ Devuelve SOLO un JSON: ${this.rkIAFormato}` });
       modo = window.confirm('Ya hay riesgos registrados.\n\nAceptar: agregar las propuestas de la IA a los existentes.\nCancelar: no hacer nada.') ? 'agregar' : '';
       if (!modo) return;
     }
-    const ok = await this.iaConsent(`Curso ${esc(State.riskCourse)} ${esc(State.riskAnio)}: promedios por asignatura, cantidades de estudiantes en riesgo y bajo 85 % de asistencia, indicadores de convivencia (tipos de registro, faltas, meses, concentración), apoyos PIE y socioemocionales en cantidades, y textos de la ficha de traspaso sin nombres.`);
+    const ok = await this.iaConsent(`Curso ${esc(State.riskCourse)} ${esc(State.riskAnio)}: promedios por asignatura, cantidades de estudiantes en riesgo y bajo 85 % de asistencia, indicadores de convivencia (tipos de registro, faltas, meses, concentración), apoyos PIE y socioemocionales en cantidades, observaciones de los docentes, trayectoria del grupo y textos de la ficha de traspaso, todo sin nombres.`);
     if (!ok) return;
     const ctx = this.nivelContexto(State.riskCourse);
     const tr = (State.traspasos || []).find(t => t.id === this.traspasoId(State.riskCourse, State.riskAnio));
     AI.run('Analizando los riesgos del curso', 'La IA redacta los riesgos académicos y de convivencia. Puede tardar un par de minutos...', async () => {
       const cx = this.trIaCtx(a), fallos = [], res = {}, reemplaza = modo === 'reemplazar';
-      const textos = ks => tr ? Object.fromEntries(ks.map(k => [k, this.anonimizar(String(tr.secciones?.[k]?.texto || '').slice(0, 450), a.activos)]).filter(([, t]) => t)) : {};
+      const textos = ks => tr ? Object.fromEntries(ks.map(k => [k, this.anonimizar(this.trTxt(tr, k).slice(0, 450), a.activos)]).filter(([, t]) => t)) : {};
       // Una consulta por ámbito: más detalle en cada riesgo y dentro del límite gratuito
       for (const [k, titulo, temas, deFicha] of [['academico', 'académicos', ['rendimiento', 'dia', 'asistencia', 'riesgo', 'pie'], ['des_ped', 'rendimiento', 'riesgo', 'asistencia']], ['convivencia', 'de convivencia escolar', ['convivencia', 'disciplina', 'socioemocional'], ['des_conv', 'convivencia', 'disciplina']]]) {
-        const datos = { curso: State.riskCourse, nivel: ctx.nivel, matricula: a.activos.length, retirados: a.retirados.length, datos_por_tema: this.rkConAnio(() => Object.fromEntries(temas.map(t => [t, this.trIaPaquete(t, a, cx.cod, false)]))), textos_de_la_ficha: textos(deFicha) };
+        const datos = { curso: State.riskCourse, nivel: ctx.nivel, matricula: a.activos.length, retirados: a.retirados.length, datos_por_tema: this.rkConAnio(() => Object.fromEntries(temas.map(t => [t, this.trIaPaquete(t, a, cx.cod, false)]))), textos_de_la_ficha: textos(deFicha), ...this.rkConAnio(() => this.trContexto(a, { secciones: {} }, k === 'academico' ? 'ped' : 'conv', cx.cod)) };
         const ya = d[k].map(r => this.anonimizar(String(r.titulo || ''), a.activos)).filter(Boolean);
         try {
           const r = await API.call('ai', { motivo: `Riesgos ${titulo}, ${State.riskCourse} ${State.riskAnio}`, json: true, prompt: `Actúa como equipo de gestión (UTP, convivencia escolar y orientación) de un colegio público en Chile. Identifica los riesgos ${titulo} del curso ${State.riskCourse} (${ctx.nivel}) para PREVENIR situaciones que afecten la trayectoria educativa. Es frecuente en el nivel: ${ctx.foco}

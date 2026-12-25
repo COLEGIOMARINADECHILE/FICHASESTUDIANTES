@@ -1,12 +1,14 @@
-﻿VERSION 2027-01-06a  (se ve debajo del menú lateral)
+VERSION 2027-01-07a  (se ve debajo del menú lateral)
 
 1) SUBA ESTOS ARCHIVOS A GITHUB, TODOS JUNTOS, respetando las carpetas:
  - index.html
  - sw.js
  - css\app.css
- - js\traspaso-documento.js   (NUEVO)
+ - js\traspaso-documento.js
  - js\traspaso.js
  - js\traspaso-plus.js
+ - js\curso-nuevo-ia.js
+ - js\cursos-nuevos.js
  - js\riesgos.js
  - js\consejo.js
  - js\export.js

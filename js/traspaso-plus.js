@@ -140,7 +140,7 @@ Object.assign(app, {
           <button type="button" class="btn btn--sm" onclick="app.trdAgregarEst(${id}, '${k}')">${ico('plus')}Agregar</button></div>
           <label class="check small"><input type="checkbox" ${s.ninguno ? 'checked' : ''} onchange="app.trdSet(${id}, '${k}', 'ninguno', this.checked); app.trdRefrescar(${id})"><span>No hay estudiantes a focalizar en este ámbito</span></label>` : ''}`;
     } else {
-      cuerpo = this.wdHtml(`doc|${d.id}|${k}`, { texto: () => this.trDoc(d.id)?.secciones?.[k]?.texto, set: t => this.trdSet(d.id, k, 'texto', t), can, oculto: !!s.ia?.texto, guia: k, iaTxt: s.ia?.texto ? 'Volver a generar con IA' : 'Con IA', ph: 'Escriba aquí...', ia: `app.trdIA(${id}, '${k}')` });
+      cuerpo = this.wdHtml(`doc|${d.id}|${k}`, { texto: () => this.trDoc(d.id)?.secciones?.[k]?.texto, set: t => this.trdSet(d.id, k, 'texto', t), can, oculto: !!s.ia?.texto, enCaja: true, guia: k, iaTxt: 'Generar análisis con IA', aviso: s.auto && !s.auto.revisado && String(s.texto || '').trim() ? `<p class="tr-review">${ico('alert-triangle')}<span>Texto propuesto por la IA el ${fmtDate(s.auto.fecha)}. <strong>Puede editarlo.</strong> Revíselo antes de marcarlo como completo.</span></p>` : '', ph: 'Escriba aquí...', ia: `app.trdIA(${id}, '${k}')` });
     }
     const users = (State.directorio && State.directorio.length ? State.directorio : State.users || []).filter(u => !u.eliminado && u.active !== false).sort((a, b) => a.name.localeCompare(b.name, 'es'));
     return `<article class="trd-card" data-k="${k}" data-ambito="${ambito}" data-done="${hecho}">
@@ -150,7 +150,7 @@ Object.assign(app, {
         <button type="button" class="link-btn trd-guia" onclick="app.trGuia('${k}')">${ico('lightbulb')}¿Qué considerar?</button></div>
       ${s.ia ? this.trdIAHtml(d, k, can) : ''}
       ${cuerpo}
-      ${can && tipo === 'lista' ? `<div class="row-actions"><button type="button" class="btn btn--sm btn--ia" onclick="app.trdIA(${id}, '${k}')">${ico('sparkles')}${s.ia?.texto ? 'Volver a proponer con IA' : 'Proponer estudiantes con IA'}</button></div>` : ''}
+      ${can && tipo === 'lista' && !s.ia?.texto ? `<div class="row-actions"><button type="button" class="btn btn--sm btn--ia" onclick="app.trdIA(${id}, '${k}')">${ico('sparkles')}Proponer estudiantes con IA</button></div>` : ''}
       <footer class="trd-card__foot">
         ${manage ? `<span class="row-field trd-asg"><select class="input input--sm" id="trd-asg-${esc(d.id)}-${k}" aria-label="Asignar"><option value="">${as ? 'Agregar otra persona...' : 'Asignar a...'}</option>${options(users.filter(u => !this.trEsMia(as, u.id)).map(u => [u.id, u.name]))}</select><button type="button" class="btn btn--sm" onclick="app.trdAsignar(${id}, '${k}')">${ico('user-plus')}${as ? 'Agregar' : 'Asignar'}</button></span>` : '<span></span>'}
         ${can ? `<button type="button" class="btn btn--sm ${hecho ? '' : 'btn--primary'}" onclick="app.trdToggle(${id}, '${k}')">${ico(hecho ? 'rotate-ccw' : 'check')}${hecho ? 'Reabrir' : 'Marcar como completa'}</button>` : ''}
@@ -196,10 +196,12 @@ Object.assign(app, {
     const def = TRASPASO_SECCIONES.find(x => x[0] === k);
     if (s.estado !== 'completo') {
       const esLista = TR_DOCENTE.find(x => x[0] === k)?.[4] === 'lista';
-      const vacio = esLista ? !(s.estudiantes || []).length && !s.ninguno : !String(s.texto || '').trim();
+      const vacio = esLista ? !(s.estudiantes || []).length && !s.ninguno : this.trEstado(d, k) === 'vacio';
       if (vacio) return toast(esLista ? 'Agregue al menos un estudiante o marque que no hay estudiantes a focalizar' : 'Escriba la información antes de marcarla como completa', 'error');
     }
     s.estado = s.estado === 'completo' ? 'pendiente' : 'completo';
+    if (s.estado === 'completo' && s.ia?.texto) Object.assign(s.ia, { revisado: true, revisadoPor: State.currentUser.name });
+    if (s.estado === 'completo' && s.auto && TR_DOC_KEYS.has(k)) Object.assign(s.auto, { revisado: true, revisadoPor: State.currentUser.name });
     s.actualizado = today(); s.por = State.currentUser.name; s.mod = Date.now();
     try { await this.trdGuardar(id, true); } catch (e) { return; }
     toast(s.estado === 'completo' ? `${def?.[1] || 'Sección'}: completa` : 'Sección reabierta');
@@ -300,7 +302,7 @@ Object.assign(app, {
     const S = TRASPASO_SECCIONES.filter(([k]) => !d || this.trAplica(d.course, k)).map(s => s[0]), e = k => this.trEstado(d, k), cuenta = (l, x) => d ? l.filter(k => e(k) === x).length : 0;
     const total = S.length, hechas = cuenta(S, 'completo'), escritas = cuenta(S, 'escrito'), D = S.filter(k => TR_DOC_KEYS.has(k)), docTot = D.length, docHechas = cuenta(D, 'completo');
     const pct = (h, w, t) => t ? Math.round((h + w * 0.6) / t * 100) : 0;
-    const docListas = d ? D.filter(k => { const s = d.secciones?.[k] || {}; return s.estado === 'completo' || s.ninguno || (s.estudiantes || []).length || String(s.texto || '').trim(); }).length : 0;
+    const docListas = d ? D.filter(k => { const s = d.secciones?.[k] || {}; return s.estado === 'completo' || s.ninguno || (s.estudiantes || []).length || (/^foco/.test(k) ? String(s.texto || '').trim() : this.trTxt(d, k)); }).length : 0;
     return { total, hechas, escritas, vacias: total - hechas - escritas, pct: pct(hechas, escritas, total), docTot, docHechas, docListas, docPct: pct(docHechas, cuenta(D, 'escrito'), docTot) };
   },
   trPersonas(d) {
@@ -390,7 +392,7 @@ Object.assign(app, {
           <div class="panel__head"><h2>${ico('school')}${esc(d.course)} · ${esc(d.anio)}</h2><div class="row-actions"><span class="tr-avmini" data-avmini="${esc(d.id)}">${this.trAnillo(av.pct, 44)}<span class="small">Ficha al ${av.pct}%</span></span>${this.trFechaChip(me, d.course)}<button class="btn btn--sm" onclick="State.traspasoAnio=${jsq(d.anio)}; app.openTraspaso(${jsq(d.course)})">${ico('external-link')}Ver ficha completa</button></div></div>
           ${docK.length ? `<div class="trd-grid trd-grid--2">${docK.map(k => this.trDocCardHtml(d, k)).join('')}</div>` : ''}
           ${otras.map(k => { const def = TRASPASO_SECCIONES.find(s => s[0] === k); if (!def) return ''; const s = d.secciones[k] || {}, id = d.id; return `<article class="trd-card" data-done="${s.estado === 'completo'}"><header class="trd-card__head"><span class="trd-card__ic">${ico(def[2])}</span><div><h4>${esc(def[1])}</h4><p class="muted small">${esc(def[3])}</p></div><span class="trd-card__st">${this.trEstadoChip(d, k)}</span></header>
-            ${this.wdHtml(`mis|${id}|${k}`, { texto: () => this.trDoc(id)?.secciones?.[k]?.texto, set: x => this.trdSet(id, k, 'texto', x), can: true, guia: k, ph: 'Escriba aquí los antecedentes...', ia: `app.trIrIA(${jsq(id)}, '${k}')`, iaTxt: 'Con IA (en la ficha)' })}
+            ${this.wdHtml(`mis|${id}|${k}`, { texto: () => this.trDoc(id)?.secciones?.[k]?.texto, set: x => this.trdSet(id, k, 'texto', x), can: true, guia: k, ph: 'Escriba aquí los antecedentes...', ia: `app.trIrIA(${jsq(id)}, '${k}')`, iaTxt: 'Generar análisis con IA (se abre la ficha)' })}
             <footer class="trd-card__foot"><span class="muted small">Para ver los datos de la plataforma de esta sección, abra la ficha completa.</span><button type="button" class="btn btn--sm ${s.estado === 'completo' ? '' : 'btn--primary'}" onclick="app.trdToggle(${jsq(id)}, '${k}')">${ico(s.estado === 'completo' ? 'rotate-ccw' : 'check')}${s.estado === 'completo' ? 'Reabrir' : 'Marcar como completa'}</button></footer></article>`; }).join('')}
         </section>`;
       }).join('') : empty('check-circle', 'No tiene secciones asignadas en las fichas de traspaso.', 'conv')}`;
@@ -474,16 +476,16 @@ Object.assign(app, {
     if (!AI.ready()) return;
     const d = State.trDraft, av = this.trAvance(d), a = State.trData, course = State.traspasoCourse;
     if (av.docListas < av.docTot) return notice({ type: 'warn', title: 'Aún no se puede interpretar con IA', msg: `Primero escriba las observaciones docentes, desde el punto 1 (Trayectoria del curso) hasta el último punto de los docentes. Van ${av.docListas} de ${av.docTot}.` });
-    const ok = await this.iaConsent(`Curso ${esc(course)} ${esc(State.traspasoAnio)}: datos cuantitativos (matrícula, notas, asistencia, convivencia, PIE, DIA, situación de promoción) y las observaciones escritas por los docentes, a las que se les quitan nombres, RUN, correos y teléfonos.`);
+    const ok = await this.iaConsent(`Curso ${esc(course)} ${esc(State.traspasoAnio)}: datos cuantitativos (matrícula, notas, asistencia, convivencia, PIE, DIA, situación de promoción) la trayectoria del grupo y las observaciones escritas por los docentes (en la ficha y en los estudiantes, sin las confidenciales), a las que se les quitan nombres, RUN, correos y teléfonos.`);
     if (!ok) return;
     AI.run('Interpretando la ficha de traspaso', 'La IA redacta la conclusión, interpreta cada sección y propone 10 sugerencias. Puede tardar un par de minutos...', async () => {
       const todos = a.activos.concat(a.retirados), sig = this.trCursoSig(course), datos = this.traspasoDatosIA();
-      const docentes = Object.fromEntries(TR_DOCENTE.filter(x => x[4] === 'texto' && this.trAplica(course, x[0])).map(([k, t]) => [t, this.anonimizar(String(d.secciones[k]?.texto || '').slice(0, 1100), todos)]).filter(([, v]) => v));
+      const docentes = Object.fromEntries(TR_DOCENTE.filter(x => x[4] === 'texto' && this.trAplica(course, x[0])).map(([k, t]) => [t, this.anonimizar(this.trTxt(d, k).slice(0, 1100), todos)]).filter(([, v]) => v));
       TR_DOC_KEYS.forEach(k => { delete datos.observaciones_del_equipo[k]; });
       Object.assign(datos, { situacion_final: this.trSituacionDatos(a), inasistencia_por_mes: this.asisMesesDatos(a.activos, State.traspasoAnio), registros_de_convivencia_por_mes: Object.fromEntries(a.convivencia.porMes || []), estudiantes_a_focalizar: { pedagogico: (d.secciones.foco_ped?.estudiantes || []).length, disciplinario: (d.secciones.foco_disc?.estudiantes || []).length } });
       if (!(datos.dia || []).length) datos.dia_nota = 'Este curso no tiene informes DIA cargados este año. No interpretes resultados DIA.';
       const marco = this.trIaMarco(course, a);
-      const reglas = 'Reglas: usa SOLO los datos entregados; no repitas datos: explica qué significan, sus causas probables y qué implican; relaciona lo cuantitativo con lo que describen los docentes; no identifiques personas ("[estudiante]" reemplaza nombres); sin diagnósticos clínicos; español de Chile, claro y profesional; meses en español; la inasistencia de cada mes va en % de los días de clases del mes (nunca en días totales); la asistencia de estudiantes PIE es solo la que viene en "pie"; la proyección es una predicción para prevenir, en lenguaje técnico y pedagógico, como probabilidad y no como certeza.';
+      const reglas = 'Reglas: usa SOLO los datos entregados; no repitas datos: explica qué significan, sus causas probables y qué implican; relaciona lo cuantitativo con lo que describen los docentes ("observaciones_docentes" y "observaciones_de_los_docentes"): di qué confirman, qué explican y en qué difieren de los datos; si viene "trayectoria_de_los_estudiantes", considera de qué cursos vienen y cómo han evolucionado; no identifiques personas ("[estudiante]" reemplaza nombres); sin diagnósticos clínicos; español de Chile, claro y profesional; meses en español; la inasistencia de cada mes va en % de los días de clases del mes (nunca en días totales); la asistencia de estudiantes PIE es solo la que viene en "pie"; la proyección es una predicción para prevenir, en lenguaje técnico y pedagógico, como probabilidad y no como certeza.';
       // Estudiantes candidatos a plan de acompañamiento: van con un código y se vuelven a identificar solo aquí
       const cod = new Map(), cand = [], numero = v => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; }, st = {};
       [['reprobados', 'reprobado: repite el curso'], ['pendientes', 'no cumple requisitos: falta la resolución del consejo'], ['promovidos', 'promovido por el consejo: requiere PAI']].forEach(([g, t]) => a.situacion[g].forEach(x => { st[x.s.id] = t; }));
@@ -495,7 +497,7 @@ Object.assign(app, {
         const c = `E${cand.length + 1}`; cod.set(c, s);
         cand.push({ codigo: c, situacion: st[s.id] || 'en riesgo', asistencia_pct: s.asistencia.real, promedio: prom, asignaturas_bajo_4: bajo4, pie: !!this.isPie?.(s), con_plan: !!this.isRep(s), ...(art11 ? { promovido_el_anio_anterior_por_art_11: true } : {}) });
       });
-      const fallos = [], pedir = async (parte, prompt) => { try { return (await API.call('ai', { motivo: `${parte}, ficha de traspaso ${course} ${State.traspasoAnio}`, json: true, prompt })).json || {}; } catch (e) { fallos.push([parte, e.message]); return null; } };
+      const fallos = [], pedir = async (parte, prompt) => { try { return sinLetra((await API.call('ai', { motivo: `${parte}, ficha de traspaso ${course} ${State.traspasoAnio}`, json: true, prompt })).json || {}, sig); } catch (e) { fallos.push([parte, e.message]); return null; } };
       const frases = l => (Array.isArray(l) ? l : l ? [l] : []).map(iaItem).filter(Boolean);
       const an = { ...(d.analisis || {}) };
 
@@ -503,7 +505,7 @@ Object.assign(app, {
 ${reglas}
 PLANES: de ESTUDIANTES_CANDIDATOS elige quienes requieren un plan (máximo 15): "PAI (Decreto 67, art. 11)" para promovidos por el consejo; "Plan de acogida y acompañamiento por repitencia" para reprobados; "Plan por baja asistencia" si la causa es la asistencia; "Plan por riesgo de repitencia" si son las notas.
 
-DATOS (JSON): ${jsonCorto({ ...datos, observaciones_docentes: docentes }, 9500)}
+DATOS (JSON): ${jsonCorto({ observaciones_docentes: docentes, ...datos }, 10500)}
 ESTUDIANTES_CANDIDATOS: ${jsonCorto(cand, 3500)}
 
 Devuelve SOLO un JSON: {"conclusion_general": "Conclusión de 8 a 12 líneas: cómo comenzó y cómo cierra el curso, qué lo explica y con qué llega ${sig ? `a ${sig}` : 'a su egreso'}", "nivel_alerta": "bajo | medio | alto", "resumen": "2 o 3 líneas", "proyeccion": ${IA_PROY(sig)}, "repitentes": ["Qué necesitan quienes repiten y quienes esperan resolución; vacío si no hay"], "fortalezas": ["3 a 5"], "desafios": ["3 a 5"], "amenazas_si_no_se_actua": ["Consecuencia concreta (3 a 4)"], "meses_criticos": [{"mes": "Mes", "motivo": "Por qué"}], "recomendaciones": [{"accion": "Qué hacer", "como": "Cómo, quién y cuándo"}], "focos_por_asignatura": [{"asignatura": "...", "sugerencia": "..."}], "apoyos_sugeridos": ["..."], "alumnos_planes": [{"codigo": "E1", "tipo": "...", "motivo": "...", "accion": "..."}]}`);
@@ -534,7 +536,7 @@ Devuelve SOLO un JSON: {"sugerencias": [{"ambito": "Pedagógico | Evaluación | 
         d.sugerencias = [...previas, ...g.sugerencias.slice(0, 10).map((s, n) => ({ id: `s${Date.now()}${n}`, ambito: s.ambito || '', titulo: s.titulo || '', detalle: s.detalle || '', seleccionada: false }))];
       }
       if (fallos.length === 3) throw new Error(fallos[0][1]);
-      d.analisis = an; d.analisisFecha = today(); d.analisisPor = State.currentUser.name;
+      d.analisis = an; d.analisisFecha = today(); d.analisisPor = State.currentUser.name; d.analisisHuella = this.trHuella(d);
       await this.saveTraspaso(true);
       this.renderTraspaso(); icons();
       if (fallos.length) notice({ type: 'warn', title: 'Quedó una parte pendiente', msg: `Se guardó lo demás. Faltó: ${fallos.map(f => f[0].toLowerCase()).join(' y ')} (${fallos[0][1]}). Vuelva a presionar «Interpretar con IA» en unos minutos.` });
@@ -557,7 +559,7 @@ Devuelve SOLO un JSON: {"sugerencias": [{"ambito": "Pedagógico | Evaluación | 
     const boton = can ? `<button type="button" class="btn ${an ? '' : 'btn--primary'} btn--lg" ${listo ? '' : 'disabled'} onclick="app.analyzeTraspasoAI()">${ico('sparkles')}${an ? 'Volver a interpretar con IA' : 'Interpretar con IA'}</button>` : '';
     const nivel = { bajo: ['Nivel de alerta bajo', 'conv'], medio: ['Nivel de alerta medio', 'warn'], alto: ['Nivel de alerta alto', 'proto'] }[String(an?.nivel_alerta || '').toLowerCase()];
     return `<section class="panel tr-conc" id="tr-conc">
-      <div class="panel__head"><h2>${ico('sparkles')}Conclusión del año y proyección</h2>${nivel ? chip(nivel[0], nivel[1], 'gauge') : ''}</div>
+      <div class="panel__head"><h2>${ico('sparkles')}Conclusión del año y proyección</h2>${an ? this.trViejoChip(d, d.analisisHuella) : ''}${nivel ? chip(nivel[0], nivel[1], 'gauge') : ''}</div>
       ${this.trSituacionHtml(State.trData)}
       ${!an ? `<div class="tr-conc__cta"><p>${listo ? 'Las observaciones docentes están escritas. Presione el botón para que la IA integre los datos del curso con lo que escribieron los docentes y redacte la conclusión.' : `Para habilitar la conclusión, escriba las observaciones docentes (van ${av.docListas} de ${av.docTot}).`}</p>${boton}</div>`
         : `<div class="tr-conc__grid">${this.trConcBloques(d.course).map(([k, t, ic, tone, tipo]) => { const v = an[k]; const vacio = tipo === 'lista' ? !(v || []).length : !String(v || '').trim(); if (vacio && (!can || ['repitentes', 'focos_por_asignatura', 'meses_criticos'].includes(k))) return ''; return `<div class="reu-ia__card tr-conc__card" data-tone="${tone}" data-bloque="${k}" data-tipo="${tipo}"><h4>${ico(ic)}${esc(t)}</h4>
@@ -595,8 +597,8 @@ Devuelve SOLO un JSON: {"sugerencias": [{"ambito": "Pedagógico | Evaluación | 
       <div class="tr-sug__grid">${sug.map((s, i) => `<article class="tr-sug__card" data-sel="${!!s.seleccionada}">
         <label class="tr-sug__check"><input type="checkbox" ${s.seleccionada ? 'checked' : ''} ${can ? '' : 'disabled'} onchange="app.trSugSet(${i}, 'seleccionada', this.checked)"><span>Implementar</span></label>
         ${s.ambito ? `<span class="tr-sug__amb">${esc(s.ambito)}</span>` : ''}
-        <h4 ${can ? 'contenteditable="true"' : ''} data-ph="Título" onblur="app.trSugSet(${i}, 'titulo', this.textContent.trim())">${esc(s.titulo)}</h4>
-        <p ${can ? 'contenteditable="true"' : ''} data-ph="Cómo implementarla..." onblur="app.trSugSet(${i}, 'detalle', this.textContent.trim())">${esc(s.detalle)}</p>
+        <h4 ${can ? 'contenteditable="true"' : ''} data-ph="Título" onblur="app.trSugSet(${i}, 'titulo', this.textContent.trim())">${esc(mesesES(s.titulo))}</h4>
+        <p ${can ? 'contenteditable="true"' : ''} data-ph="Cómo implementarla..." onblur="app.trSugSet(${i}, 'detalle', this.textContent.trim())">${esc(mesesES(s.detalle))}</p>
         ${can ? `<button type="button" class="icon-btn icon-btn--sm tr-sug__del" title="Quitar sugerencia" aria-label="Quitar sugerencia" onclick="app.trSugQuitar(${i})">${ico('x')}</button>` : ''}
         ${s.editadaPor ? `<span class="muted small">Editada por ${esc(s.editadaPor)}</span>` : ''}
       </article>`).join('')}</div>
@@ -755,7 +757,7 @@ Devuelve SOLO un JSON: {"sugerencias": [{"ambito": "Pedagógico | Evaluación | 
     try { r = base.apply(this, arguments); } finally { TRASPASO_SECCIONES.push(...quitadas); }
     const d = State.trDraft || {}, a = State.trData || app.computeTraspaso(State.traspasoCourse, State.traspasoAnio);
     const av = app.trAvance(d);
-    const t = k => d.secciones?.[k]?.texto || '';
+    const t = k => app.trTxt(d, k);
     const caja = (titulo, txt) => `<p style="margin:6px 0 2px"><strong>${esc(titulo)}</strong></p>${txt ? app.trPdf(txt) : '<p class="doc-muted">Sin información registrada.</p>'}`;
     const focos = k => (d.secciones?.[k]?.estudiantes || []).length ? docTable(['N°', 'Estudiante', 'Motivo y apoyo sugerido'], d.secciones[k].estudiantes.map((e, i) => [i + 1, esc(e.nombre), esc(e.motivo || '')]), '') : `<p class="doc-muted">${d.secciones?.[k]?.ninguno ? 'Sin estudiantes a focalizar en este ámbito.' : 'Sin información registrada.'}</p>`;
     const resumen = docTable(['Matrícula', 'Asistencia promedio', 'Promedio general', 'Registros de convivencia', 'Estudiantes PIE', 'Avance de la ficha'], [[a.activos.length, `${a.promAsis}%`, String(a.promCurso).replace('.', ','), a.convivencia.total, a.pie.length, `${av.pct}%`]], '', 'doc-table--center');
@@ -811,7 +813,7 @@ Devuelve SOLO un JSON: {"sugerencias": [{"ambito": "Pedagógico | Evaluación | 
     const body = el('traspaso-body');
     const entrada = body.querySelector('.entry');
     const avd = this.trAvance(d);
-    const guia = `<p class="tr-guia-ia">${ico('info')}<span><strong>Cómo completar la ficha:</strong> en cada punto elija <strong>«Escribir»</strong> (se abre una hoja) o <strong>«Con IA»</strong>. Lo que escriba se guarda solo. Cuando las observaciones docentes estén escritas, presione <strong>«Interpretar con IA»</strong> al final de la ficha: ahí aparece la conclusión, que puede editar y se incluye en el informe.${avd.docListas < avd.docTot ? ` <em>(Observaciones docentes: ${avd.docListas} de ${avd.docTot}.)</em>` : ''}</span></p>`;
+    const guia = `<p class="tr-guia-ia">${ico('info')}<span><strong>Cómo completar la ficha:</strong> en cada punto elija <strong>«Escribir yo mismo(a)»</strong> (se abre una hoja) o <strong>«Generar análisis con IA»</strong>, que después puede editar o volver a generar. Todo se guarda solo. Cuando las observaciones docentes estén escritas, presione <strong>«Interpretar con IA»</strong> al final de la ficha: ahí aparece la conclusión, que puede editar y se incluye en el informe.${avd.docListas < avd.docTot ? ` <em>(Observaciones docentes: ${avd.docListas} de ${avd.docTot}.)</em>` : ''}</span></p>`;
     entrada?.insertAdjacentHTML('afterend', guia + this.trAvanceHtml(d) + this.trDocenteHtml(d));
     // Al final: conclusión (editable) y sugerencias
     body.insertAdjacentHTML('beforeend', this.trConclusionHtml(d) + this.trSugerenciasHtml(d));

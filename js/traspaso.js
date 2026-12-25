@@ -185,19 +185,20 @@ Object.assign(app, {
 
   // ---------------- CONVIVENCIA ESCOLAR CON IA ----------------
   async analyzeConvivenciaAI() {
-    if (!AI.ready()) return;
-    const ok = await this.iaConsent(`Indicadores de convivencia del curso ${esc(State.traspasoCourse)}: cantidades por tipo de registro, faltas, meses, concentración de casos, cartas y anotaciones, más el texto de la sección escrito por el equipo, sin nombres, RUN ni datos de contacto.`);
+    if (!AI.ready() || !this.trIaReemplaza(State.trDraft?.convivenciaIA)) return;
+    const ok = await this.iaConsent(`Indicadores de convivencia del curso ${esc(State.traspasoCourse)}: cantidades por tipo de registro, faltas, meses, concentración de casos, cartas y anotaciones, más el texto de la sección, las observaciones de los docentes y la trayectoria del grupo, sin nombres, RUN ni datos de contacto.`);
     if (!ok) return;
     const a = State.trData, d = State.trDraft;
     AI.run('Analizando la convivencia del curso', 'La IA propone claves para organizar el curso el próximo año...', async () => {
-      const ctx = this.trIaCtx(a), course = State.traspasoCourse, sig = this.trCursoSig(course), datos = { curso: course, anio: State.traspasoAnio, tema: 'Convivencia escolar del curso', datos_del_tema: this.trIaPaquete('convivencia', a, ctx.cod, false), texto_equipo: this.anonimizar(String(d.secciones.convivencia?.texto || '').slice(0, 1500), a.activos) };
+      const ctx = this.trIaCtx(a), course = State.traspasoCourse, sig = this.trCursoSig(course), datos = { curso: course, anio: State.traspasoAnio, tema: 'Convivencia escolar del curso', datos_del_tema: this.trIaPaquete('convivencia', a, ctx.cod, false), texto_equipo: this.anonimizar(String(d.secciones.convivencia?.texto || '').slice(0, 1500), a.activos), ...this.trContexto(a, d, 'conv', ctx.cod) };
       const r = await API.call('ai', { motivo: `Análisis de convivencia escolar, ficha de traspaso ${course}`, json: true, prompt: `Actúa como encargado(a) de convivencia escolar de un colegio público en Chile, según la Política Nacional de Convivencia Escolar, la Ley N° 20.536 sobre violencia escolar y la Circular N° 482 de la Superintendencia de Educación. Con los datos del curso, propone elementos clave de convivencia para que el equipo diseñe y organice el curso el próximo año. Reglas: usa solo los datos; no inventes casos; lenguaje claro y preventivo.${this.trIaMarco(course, a)}${this.trIaReglas('convivencia escolar (registros, tipos de situación, meses con más registros y cuestionario DIA de condiciones); no hables de notas, asistencia ni PIE')}
 
-DATOS (JSON): ${jsonCorto(datos, 8500)}
+DATOS (JSON): ${jsonCorto(datos, 10000)}
 
 Devuelve SOLO un JSON: {"clima": "Cómo cierra el año la convivencia del curso y qué significa (3 a 5 oraciones)", "patrones": ["Patrones que muestran los datos (2 a 4)"], "problemas_principales": ["Principales problemas (2 a 4)"], "proyeccion": ${IA_PROY(sig)}, "amenazas_si_no_se_actua": ["Consecuencia concreta si no se actúa (2 a 4)"], "meses_criticos": [{"mes": "Mes en español", "motivo": "Por qué"}], "claves_organizacion": [{"accion": "Decisión para organizar el curso", "como": "Cómo hacerla"}], "acciones_preventivas": [{"accion": "Acción formativa", "como": "Cuándo y con quién"}], "trabajo_con_familias": ["..."], "coordinaciones": ["Con quién coordinar y para qué"]}` });
-      const j = this.trIaDecode(r.json || {}, ctx.mapa);
-      d.convivenciaIA = { ...j, texto: this.trConvTexto(j, sig), fecha: today(), por: State.currentUser.name, revisado: false };
+      const j = sinLetra(this.trIaDecode(r.json || {}, ctx.mapa), sig), texto = this.trConvTexto(j, sig);
+      if (!texto) throw new Error('La IA no devolvió un análisis. Inténtelo nuevamente.');
+      d.convivenciaIA = { ...j, texto, fecha: today(), por: State.currentUser.name, revisado: false, huella: this.trHuella(d) };
       await this.saveTraspaso(true);
       toast('Análisis de convivencia generado. Revíselo antes de usarlo.');
       this.renderTraspaso(); icons();
@@ -207,13 +208,13 @@ Devuelve SOLO un JSON: {"clima": "Cómo cierra el año la convivencia del curso 
   trConvTexto(ci, sig = this.trCursoSig(State.traspasoCourse)) {
     if (!ci) return ''; if (ci.texto) return ci.texto;
     const li = l => (Array.isArray(l) ? l : l ? [l] : []).map(iaItem).filter(Boolean).map(x => `• ${x}`).join('\n');
-    return [['Cómo cierra la convivencia del curso', String(ci.clima || '').trim()], ['Patrones que muestran los datos', li(ci.patrones)], ['Principales problemas de convivencia', li(ci.problemas_principales)], ['Situaciones que alertan', li(ci.alertas)], [sig ? `Proyección para ${sig}` : 'Lo que deja este curso', iaProyTexto(ci.proyeccion)], ['Amenazas si no se actúa', li(ci.amenazas_si_no_se_actua)], ['Meses más críticos', li(ci.meses_criticos)],
+    return [[this.cnGrupo && this.cnGrupo(State.traspasoCourse) ? 'Cómo llega el grupo en convivencia' : 'Cómo cierra la convivencia del curso', String(ci.clima || '').trim()], ['Patrones que muestran los datos', li(ci.patrones)], ['Principales problemas de convivencia', li(ci.problemas_principales)], ['Situaciones que alertan', li(ci.alertas)], [sig ? `Proyección para ${sig}` : 'Lo que deja este curso', iaProyTexto(ci.proyeccion)], ['Amenazas si no se actúa', li(ci.amenazas_si_no_se_actua)], ['Meses más críticos', li(ci.meses_criticos)],
       ['Claves para organizar el curso', li(ci.claves_organizacion)], ['Acciones preventivas', li(ci.acciones_preventivas)], ['Trabajo con familias', li(ci.trabajo_con_familias)], ['Coordinaciones', li(ci.coordinaciones)]].filter(x => x[1]).map(([t, x]) => `${t}:\n${x}`).join('\n\n');
   },
   convivenciaIAHtml(ci, can) {
     if (!ci) return '';
     const id = State.trDraft.id, uid = `ia|${id}|convivencia`;
-    return this.trIaCaja({ uid, tono: 'conv', titulo: 'Análisis de convivencia con IA', chipHtml: ci.revisado ? chip(`Revisado por ${ci.revisadoPor || ''}`, 'conv', 'check') : chip('Por revisar', 'warn', 'alert-triangle'),
+    return this.trIaCaja({ uid, tono: 'conv', titulo: 'Análisis de convivencia con IA', chipHtml: this.trViejoChip(State.trDraft, ci.huella) + (ci.revisado ? chip(`Revisado por ${ci.revisadoPor || ''}`, 'conv', 'check') : chip('Por revisar', 'warn', 'alert-triangle')),
       nota: `Generado con IA el ${fmtDate(ci.fecha)} a partir de datos sin identificar${ci.editado ? ' · editado por el equipo' : ''}. Se incluye en el PDF de la ficha. Un profesional debe revisarlo antes de usarlo.`,
       acciones: this.trIaAcciones(uid, 'convivencia', ci),
       conf: { can, texto: () => this.trConvTexto(State.trDraft?.convivenciaIA), set: t => { Object.assign(State.trDraft.convivenciaIA, { texto: t, editado: true }); this.trGuardarPronto(id); } } });
@@ -304,28 +305,30 @@ COHERENCIA: cada conclusión y recomendación debe desprenderse de un dato entre
 MESES: usa los datos por mes de este tema; si no trae, usa el calendario escolar chileno (marzo adaptación, mayo-junio cierre de semestre y frío, agosto-septiembre cansancio y fiestas, noviembre-diciembre cierre) y aclara que es una estimación. Escribe los meses en español.
 PROYECCIÓN: es una predicción para prevenir. Dedúcela de los datos y del nivel que viene, en lenguaje técnico y pedagógico, exprésala como probabilidad (no como certeza ni como etiqueta) y detalla cómo evitarla.
 PORCENTAJES: hay un % de asistencia ANUAL y un % de inasistencia de CADA MES (días perdidos sobre los días de clases del mes, considerando a todo el grupo): di siempre a cuál te refieres. Más % de inasistencia es menos asistencia. Al hablar de estudiantes PIE usa solo la asistencia de los estudiantes PIE.
+OBSERVACIONES DE LOS DOCENTES: si vienen "observaciones_de_los_docentes", intégralas en el análisis (no solo los números): qué confirman, qué explican y en qué difieren de los datos. Señala que provienen de los docentes ("los docentes observan que..."), usa solo las que se relacionan con este tema y no las copies textuales.
+TRAYECTORIA: si viene "trayectoria_de_los_estudiantes", considera de qué cursos vienen y cómo han evolucionado; compara los grupos de origen cuando sean varios.
 PROTECCIÓN DE DATOS (Ley 21.719 de Chile): los estudiantes vienen como códigos (E01, E02...). Si corresponde mencionarlos, usa solo el código exacto; no inventes nombres ni etiquetes; sin diagnósticos clínicos.`;
   },
   async analyzeTrSection(k) {
     if (!AI.ready()) return;
-    const cfg = this.TR_IA[k]; if (!cfg) return;
+    const cfg = this.TR_IA[k]; if (!cfg || !this.trIaReemplaza(State.trDraft?.iaSecciones?.[k])) return;
     const titulo = TRASPASO_SECCIONES.find(s => s[0] === k)[1], course = State.traspasoCourse;
-    const ok = await this.iaConsent(`Indicadores del curso ${esc(course)} para el apartado «${esc(titulo)}» (cantidades, promedios y porcentajes), más los textos escritos por el equipo en la ficha, sin nombres, RUN ni datos de contacto.`);
+    const ok = await this.iaConsent(`Indicadores del curso ${esc(course)} para el apartado «${esc(titulo)}» (cantidades, promedios y porcentajes), más los textos del equipo, las observaciones de los docentes y la trayectoria del grupo, sin nombres, RUN ni datos de contacto.`);
     if (!ok) return;
     const a = State.trData, d = State.trDraft, an = x => this.anonimizar(String(x || '').slice(0, 1000), a.activos.concat(a.retirados));
     const otros = Object.fromEntries(Object.entries(d.secciones || {}).filter(([kk, v]) => kk !== k && v && (v.texto || '').trim()).map(([kk, v]) => [kk, an(v.texto).slice(0, 450)]));
     const ctx = this.trIaCtx(a), CONV = ['disciplina', 'socioemocional'].includes(k), sig = this.trCursoSig(course);
-    const datos = { curso: course, anio: State.traspasoAnio, tema: titulo, datos_del_tema: this.trIaPaquete(k, a, ctx.cod, true), texto_de_este_apartado_escrito_por_el_equipo: an(d.secciones?.[k]?.texto), ...(k === 'otros' ? { otros_apartados_del_equipo: otros } : {}) };
+    const datos = { curso: course, anio: State.traspasoAnio, tema: titulo, datos_del_tema: this.trIaPaquete(k, a, ctx.cod, true), texto_de_este_apartado_escrito_por_el_equipo: an(d.secciones?.[k]?.texto), ...(k === 'otros' ? { otros_apartados_del_equipo: otros } : {}), ...this.trContexto(a, d, this.trAmbito(k), ctx.cod) };
     AI.run(`Analizando: ${titulo}`, 'La IA interpreta los datos del curso...', async () => {
       const r = await API.call('ai', { motivo: `Análisis de «${titulo}», ficha de traspaso ${course}`, json: true, prompt: `Actúa como ${cfg[0]} de un colegio público en Chile. Analiza el apartado «${titulo}» de la ficha de traspaso del curso ${course}, para el equipo que recibirá al curso. Enfoque: ${cfg[1]}.
 Reglas: usa SOLO los datos entregados (no inventes cifras ni casos); no repitas las cifras que ya se ven en la ficha: interpreta, señala causas probables y qué implican para aprender; lenguaje claro, profesional y propositivo. Si faltan datos, dilo en una línea y no rellenes.${this.trIaMarco(course, a)}${this.trIaReglas(titulo)}
 
-DATOS (JSON): ${jsonCorto(datos, 9500)}
+DATOS (JSON): ${jsonCorto(datos, 10500)}
 
 ${this.trIaFormato(CONV, sig)}` });
-      const j = this.trIaDecode(r.json || {}, ctx.mapa), texto = this.trIaTexto(j, CONV, sig);
+      const j = sinLetra(this.trIaDecode(r.json || {}, ctx.mapa), sig), texto = this.trIaTexto(j, CONV, sig);
       if (!texto) throw new Error('La IA no devolvió un análisis. Inténtelo nuevamente.');
-      d.iaSecciones = d.iaSecciones || {}; d.iaSecciones[k] = { texto, fecha: today(), por: State.currentUser.name, revisado: false };
+      d.iaSecciones = d.iaSecciones || {}; d.iaSecciones[k] = { texto, fecha: today(), por: State.currentUser.name, revisado: false, huella: this.trHuella(d) };
       await this.saveTraspaso(true);
       toast('Análisis generado. Revíselo y edítelo antes de usarlo.');
       this.renderTraspaso(); icons();
@@ -335,13 +338,21 @@ ${this.trIaFormato(CONV, sig)}` });
   trIaFormato(conv, sig) {
     return `Devuelve SOLO un JSON: {"cierre": "Cómo termina el curso en este tema y qué significa (3 a 5 oraciones)", "puntos_clave": ["Hallazgos que se deducen de los datos (3 a 5)"], ${conv ? '"problemas_principales": ["Principales problemas de convivencia (2 a 4)"], ' : ''}"proyeccion": ${IA_PROY(sig)}, "amenazas_si_no_se_actua": ["Consecuencia concreta para los estudiantes si no se actúa (2 a 4)"], "meses_criticos": [{"mes": "Nombre del mes en español", "motivo": "Por qué es crítico"}], "recomendaciones": [{"accion": "Qué hacer (frase breve)", "como": "Cómo, quién, cuándo y cómo se sabrá que resultó"}]}. Entre 3 y 5 recomendaciones.`;
   },
+  /** Antes de reemplazar un análisis que alguien editó, se pregunta. */
+  trIaReemplaza(x) { return !x || !x.editado || window.confirm('Este análisis fue editado por el equipo. Si continúa, la IA lo reemplaza por uno nuevo y se pierden esos cambios. ¿Desea continuar?'); },
+  /** Botones iguales en todos los análisis: volver a analizar, editar, escribir un texto propio o eliminar. */
+  trIaBotones({ ia, editar, escribir, tieneTexto, quitar, extra = '' }) {
+    const b = (cls, ic, txt, fn) => `<button type="button" class="btn btn--sm ${cls}" onclick="${fn}">${ico(ic)}${txt}</button>`;
+    return `<p class="tr-ayuda">${ico('pen-line')}<span><strong>Puede editar este análisis:</strong> presione «Editar este análisis», corrija lo que quiera y pulse «Listo». Se guarda solo y ya forma parte de la ficha.</span></p>${extra}${ia ? b('btn--ia', 'sparkles', 'Volver a analizar con IA', ia) : ''}${b('', 'pen-line', 'Editar este análisis', editar)}${escribir ? b('', 'file-text', tieneTexto ? 'Editar mi texto' : 'Escribir mi propio texto', escribir) : ''}${b('btn--ghost', 'trash-2', 'Eliminar este análisis', quitar)}`;
+  },
   trIaAcciones(uid, k, x) {
-    return `<button type="button" class="btn btn--sm" onclick="app.wdAbrir(${jsq(uid)})">${ico('pen-line')}Editar análisis</button><button type="button" class="btn btn--sm" onclick="app.trIaInsertar('${k}')">${ico('corner-down-left')}Pasar al texto del apartado</button><button type="button" class="btn btn--sm btn--ghost" onclick="app.trIaQuitar('${k}')">${ico('x')}Descartar</button>${x.revisado ? '' : `<label class="check"><input type="checkbox" onchange="if(this.checked) app.trIaRevisado('${k}')"><span>Revisé el análisis y lo considero válido para este curso</span></label>`}`;
+    const d = State.trDraft;
+    return `${this.trIaBotones({ ia: k === 'convivencia' ? 'app.analyzeConvivenciaAI()' : `app.analyzeTrSection('${k}')`, editar: `app.wdAbrir(${jsq(uid)})`, escribir: `app.wdAbrir(${jsq(`sec|${d.id}|${k}`)})`, tieneTexto: !!String(d.secciones?.[k]?.texto || '').trim(), quitar: `app.trIaQuitar('${k}')` })}${x.revisado ? '' : `<label class="check"><input type="checkbox" onchange="if(this.checked) app.trIaRevisado('${k}')"><span>Revisé el análisis y lo considero válido para este curso</span></label>`}`;
   },
   trIaHtml(k, d, can) {
     const x = d.iaSecciones?.[k]; if (!x) return '';
     const uid = `ia|${d.id}|${k}`;
-    return this.trIaCaja({ uid, tono: (this.TR_IA[k] || [])[2] || 'obs', titulo: 'Análisis con IA', chipHtml: x.revisado ? chip(`Revisado por ${x.revisadoPor || ''}`, 'conv', 'check') : chip('Por revisar', 'warn', 'alert-triangle'),
+    return this.trIaCaja({ uid, tono: (this.TR_IA[k] || [])[2] || 'obs', titulo: 'Análisis con IA', chipHtml: this.trViejoChip(d, x.huella) + (x.revisado ? chip(`Revisado por ${x.revisadoPor || ''}`, 'conv', 'check') : chip('Por revisar', 'warn', 'alert-triangle')),
       nota: `Generado con IA el ${fmtDate(x.fecha)} a partir de datos del curso sin identificar${x.editado ? ' · editado por el equipo' : ''}. Se incluye en el PDF de la ficha. Un profesional debe revisarlo antes de usarlo.`,
       acciones: this.trIaAcciones(uid, k, x),
       conf: { can, texto: () => State.trDraft?.iaSecciones?.[k]?.texto, set: t => { Object.assign(State.trDraft.iaSecciones[k], { texto: t, editado: true }); this.trGuardarPronto(d.id); } } });
@@ -349,30 +360,23 @@ ${this.trIaFormato(CONV, sig)}` });
   trIaRef(k) { return k === 'convivencia' ? State.trDraft?.convivenciaIA : State.trDraft?.iaSecciones?.[k]; },
   trIaRevisado(k) { const x = this.trIaRef(k); if (!x) return; x.revisado = true; x.revisadoPor = State.currentUser.name; this.saveTraspaso(true).then(() => { this.renderTraspaso(); icons(); }).catch(() => {}); },
   trIaBorrar(k) { if (k === 'convivencia') delete State.trDraft.convivenciaIA; else delete State.trDraft.iaSecciones[k]; },
-  trIaQuitar(k) { if (!window.confirm('¿Descartar este análisis de la IA?')) return; this.trIaBorrar(k); this.saveTraspaso(true).catch(() => {}); this.renderTraspaso(); icons(); },
-  trIaInsertar(k) {
-    const x = this.trIaRef(k); if (!x) return;
-    const sec = this.trSec(State.trDraft, k), texto = k === 'convivencia' ? this.trConvTexto(x) : x.texto;
-    sec.texto = sec.texto && sec.texto.trim() ? `${sec.texto.trim()}\n\n${texto}` : texto; sec.mod = Date.now();
-    if (sec.estado === 'completo') sec.estado = 'pendiente';
-    this.trIaBorrar(k); this.saveTraspaso(true).catch(() => {});
-    toast('Quedó como texto del apartado y se guardó.'); this.renderTraspaso(); icons();
-  },
+  trIaQuitar(k) { if (!window.confirm('¿Eliminar este análisis de la IA? No se puede recuperar, pero puede generar otro.')) return; this.trIaBorrar(k); this.saveTraspaso(true).catch(() => {}); this.renderTraspaso(); icons(); },
 
   // ---- IA para las observaciones docentes (trayectoria, fortalezas, desafíos, focos) ----
   async trdIA(id, k) {
     if (!AI.ready()) return;
     const d = this.trDoc(id), def = TR_DOCENTE.find(x => x[0] === k); if (!def) return;
     const [, titulo, , ayuda, tipo, ambito] = def, ped = ambito === 'ped', lista = tipo === 'lista';
-    const ok = await this.iaConsent(`Indicadores del curso ${esc(d.course)} (${ped ? 'rendimiento, DIA, asistencia y riesgo' : 'convivencia, disciplina y apoyos socioemocionales'}) y los textos de la ficha, sin nombres, RUN ni datos de contacto.`);
+    if (!this.trIaReemplaza(d.secciones?.[k]?.ia)) return;
+    const ok = await this.iaConsent(`Indicadores del curso ${esc(d.course)} (${ped ? 'rendimiento, DIA, asistencia y riesgo' : 'convivencia, disciplina y apoyos socioemocionales'}), los textos de la ficha, las observaciones de los docentes y la trayectoria del grupo, sin nombres, RUN ni datos de contacto.`);
     if (!ok) return;
     const a = this.computeTraspaso(d.course, d.anio), prev = State.trData, prevCourse = State.traspasoCourse, prevAnio = State.traspasoAnio;
     State.trData = a; State.traspasoCourse = d.course; State.traspasoAnio = d.anio;
     const ctx = this.trIaCtx(a), sig = this.trCursoSig(d.course);
-    let base; try { const temas = ped ? ['rendimiento', 'dia', 'asistencia', 'riesgo', 'pie'] : ['convivencia', 'disciplina', 'socioemocional']; base = Object.fromEntries(temas.map(x => [x, this.trIaPaquete(x, a, ctx.cod, lista)])); } finally { State.trData = prev; State.traspasoCourse = prevCourse; State.traspasoAnio = prevAnio; }
+    let base, contexto; try { const temas = ped ? ['rendimiento', 'dia', 'asistencia', 'riesgo', 'pie'] : ['convivencia', 'disciplina', 'socioemocional']; base = Object.fromEntries(temas.map(x => [x, this.trIaPaquete(x, a, ctx.cod, lista)])); contexto = this.trContexto(a, { secciones: {} }, ambito, ctx.cod); } finally { State.trData = prev; State.traspasoCourse = prevCourse; State.traspasoAnio = prevAnio; }
     const an = x => this.anonimizar(String(x || '').slice(0, 700), a.activos.concat(a.retirados));
     const delAmbito = kk => { const o = TR_DOCENTE.find(y => y[0] === kk); return o ? o[5] === ambito : ped ? ['rendimiento', 'dia', 'riesgo', 'asistencia', 'pie', 'aprendizaje', 'ritmo'].includes(kk) : ['convivencia', 'disciplina', 'socioemocional'].includes(kk); };
-    const datos = { curso: d.course, anio: d.anio, apartado: titulo, ambito: ped ? 'pedagógico' : 'convivencia y clima', datos_por_tema: base, texto_actual: an(d.secciones?.[k]?.texto), textos_del_equipo_en_el_ambito: Object.fromEntries(Object.entries(d.secciones || {}).filter(([kk, v]) => kk !== k && delAmbito(kk) && v && String(v.texto || '').trim()).map(([kk, v]) => [kk, an(v.texto)])) };
+    const datos = { curso: d.course, anio: d.anio, apartado: titulo, ambito: ped ? 'pedagógico' : 'convivencia y clima', datos_por_tema: base, texto_actual: an(d.secciones?.[k]?.texto), textos_del_equipo_en_el_ambito: Object.fromEntries(Object.entries(d.secciones || {}).filter(([kk, v]) => kk !== k && delAmbito(kk) && v && this.trTxt(d, kk)).map(([kk]) => [kk, an(this.trTxt(d, kk))])), ...contexto };
     // Cada apartado pide lo suyo: la trayectoria no lleva amenazas y los desafíos sí
     const pide = {
       tray: ['Redacta en 2 párrafos breves cómo comenzó, qué cambió durante el año y cómo termina el curso.', `"puntos_clave": ["Avances y hechos que marcaron el año (3 a 4)"], "proyeccion": ${IA_PROY(sig)}`],
@@ -384,32 +388,30 @@ ${this.trIaFormato(CONV, sig)}` });
       const r = await API.call('ai', { motivo: `Borrador de «${titulo}», ficha de traspaso ${d.course}`, json: true, prompt: `Actúa como ${ped ? 'jefe(a) técnico-pedagógico' : 'encargado(a) de convivencia escolar'} de un colegio público en Chile. Redacta un borrador para el apartado «${titulo}» (${ayuda}) de la ficha de traspaso del curso ${d.course}, que el profesor(a) jefe revisará y corregirá. ${pide[0]}
 Reglas: usa SOLO los datos entregados y los textos del equipo; no inventes cifras ni casos; explica qué significan los datos en vez de repetirlos; si faltan datos dilo en una línea.${this.trIaMarco(d.course, a)}${this.trIaReglas(ped ? 'el ámbito pedagógico (notas, DIA, riesgo de repitencia, asistencia, PIE)' : 'convivencia y clima de aula (registros, disciplina, apoyos socioemocionales y DIA de condiciones)')}
 
-DATOS (JSON): ${jsonCorto(datos, 9500)}
+DATOS (JSON): ${jsonCorto(datos, 10500)}
 
 Devuelve SOLO un JSON: {"texto": "Borrador redactado", ${pide[1]}}` });
       const cods = (r.json?.estudiantes || []).filter(x => ctx.mapa[String(x.codigo)]).map(x => { const s = ctx.mapa[String(x.codigo)]; return { id: String(s.id), nombre: this.formatStudentName(s.name), motivo: this.trIaDecode(String(x.motivo || ''), ctx.mapa) }; });
-      const j = this.trIaDecode(r.json || {}, ctx.mapa), s = this.trSec(d, k);
+      const j = sinLetra(this.trIaDecode(r.json || {}, ctx.mapa), sig), s = this.trSec(d, k);
       const texto = [String(j.texto || '').trim(), this.trIaTexto({ ...j, cierre: '', analisis: '', texto: '' }, !ped, sig)].filter(Boolean).join('\n\n');
       if (!texto) throw new Error('La IA no devolvió un borrador. Inténtelo nuevamente.');
-      s.ia = { texto, ...(cods.length ? { estudiantes: cods } : {}), fecha: today(), por: State.currentUser.name }; s.mod = Date.now();
+      s.ia = { texto, ...(cods.length ? { estudiantes: cods } : {}), fecha: today(), por: State.currentUser.name, huella: this.trHuella(d) }; s.mod = Date.now();
+      if (s.estado === 'completo') s.estado = 'pendiente';
       await this.trdGuardar(id, true);
-      toast('Borrador con IA generado. Revíselo y edítelo antes de usarlo.');
+      toast('Análisis con IA generado. Revíselo y edítelo si hace falta.');
       this.trdRefrescar(id);
     });
   },
   trdIAHtml(d, k, can) {
     const x = d.secciones[k]?.ia; if (!x || !x.texto) return '';
     const def = TR_DOCENTE.find(y => y[0] === k), id = d.id, uid = `docia|${id}|${k}`, lista = def?.[4] === 'lista', nEst = (x.estudiantes || []).length;
-    return this.trIaCaja({ uid, tono: def?.[5] === 'ped' ? 'obs' : 'conv', titulo: 'Borrador con IA', chipHtml: chip('Por revisar', 'warn', 'alert-triangle'),
+    return this.trIaCaja({ uid, tono: def?.[5] === 'ped' ? 'obs' : 'conv', titulo: lista ? 'Propuesta con IA' : 'Análisis con IA', chipHtml: this.trViejoChip(d, x.huella) + (x.revisado && d.secciones[k].estado === 'completo' ? chip(`Revisado por ${x.revisadoPor || ''}`, 'conv', 'check') : chip('Por revisar', 'warn', 'alert-triangle')),
       nota: `Generado con IA el ${fmtDate(x.fecha)} con datos del curso sin identificar${x.editado ? ' · editado por el equipo' : ''}. Un profesional debe revisarlo antes de usarlo.`,
-      acciones: `${lista ? (nEst ? `<button type="button" class="btn btn--sm btn--primary" onclick="app.trdIAEstudiantes(${jsq(id)}, '${k}')">${ico('user-plus')}Agregar ${nEst} estudiante${nEst === 1 ? '' : 's'} a la lista</button>` : '') : `<button type="button" class="btn btn--sm btn--primary" onclick="app.trdIAInsertar(${jsq(id)}, '${k}')">${ico('check')}Usar como texto del apartado</button>`}<button type="button" class="btn btn--sm" onclick="app.wdAbrir(${jsq(uid)})">${ico('pen-line')}Editar borrador</button><button type="button" class="btn btn--sm btn--ghost" onclick="app.trdIAQuitar(${jsq(id)}, '${k}')">${ico('x')}Descartar</button>`,
+      acciones: this.trIaBotones({ ia: `app.trdIA(${jsq(id)}, '${k}')`, editar: `app.wdAbrir(${jsq(uid)})`, escribir: lista ? '' : `app.wdAbrir(${jsq(`doc|${id}|${k}`)})`, tieneTexto: !!String(d.secciones[k].texto || '').trim(), quitar: `app.trdIAQuitar(${jsq(id)}, '${k}')`,
+        extra: lista && nEst ? `<button type="button" class="btn btn--sm btn--primary" onclick="app.trdIAEstudiantes(${jsq(id)}, '${k}')">${ico('user-plus')}Agregar ${nEst} estudiante${nEst === 1 ? '' : 's'} a la lista</button>` : '' }),
       conf: { can, texto: () => this.trDoc(id)?.secciones?.[k]?.ia?.texto, set: t => { const s = this.trSec(this.trDoc(id), k); this.trdSet(id, k, 'ia', { ...(s.ia || {}), texto: t, editado: true }); } } });
   },
-  trdIAInsertar(id, k) {
-    const s = this.trSec(this.trDoc(id), k); if (!s.ia?.texto) return;
-    s.texto = String(s.texto || '').trim() ? `${s.texto.trim()}\n\n${s.ia.texto}` : s.ia.texto; s.mod = Date.now();
-    delete s.ia; if (s.estado === 'completo') s.estado = 'pendiente'; this.trdGuardar(id, true).catch(() => {}); toast('Listo: quedó como texto del apartado. Revíselo y márquelo cuando esté completo.'); this.trdRefrescar(id);
-  },
+
   /** Suma a la lista los estudiantes que propuso la IA (sin repetir). */
   trdIAEstudiantes(id, k) {
     const s = this.trSec(this.trDoc(id), k), ya = s.estudiantes || [], nuevos = (s.ia?.estudiantes || []).filter(e => !ya.some(x => sameId(x.id, e.id)));
@@ -417,7 +419,7 @@ Devuelve SOLO un JSON: {"texto": "Borrador redactado", ${pide[1]}}` });
     s.estudiantes = [...ya, ...nuevos]; s.ninguno = false; s.mod = Date.now(); s.texto = s.estudiantes.map(e => `- ${e.nombre}${e.motivo ? `: ${e.motivo}` : ''}`).join('\n');
     this.trdGuardar(id, true).catch(() => {}); toast(`${nuevos.length} estudiante(s) agregados. Revise a quiénes corresponde focalizar.`); this.trdRefrescar(id);
   },
-  trdIAQuitar(id, k) { if (!window.confirm('¿Descartar este borrador de la IA?')) return; const s = this.trSec(this.trDoc(id), k); delete s.ia; s.mod = Date.now(); this.trdGuardar(id, true).catch(() => {}); this.trdRefrescar(id); },
+  trdIAQuitar(id, k) { if (!window.confirm('¿Eliminar este análisis de la IA? No se puede recuperar, pero puede generar otro.')) return; const s = this.trSec(this.trDoc(id), k); delete s.ia; s.mod = Date.now(); this.trdGuardar(id, true).catch(() => {}); this.trdRefrescar(id); },
 
   // ---------------- PANTALLA ----------------
   renderTraspaso() {
@@ -518,10 +520,11 @@ Devuelve SOLO un JSON: {"texto": "Borrador redactado", ${pide[1]}}` });
         <div class="row-actions">${sec.auto && !sec.auto.revisado ? chip('Por revisar', 'warn', 'alert-triangle') : ''}${as ? chip(`Asignado a ${as.userName}`, 'obs', 'user-check') : ''}${this.trEstadoChip(d, k)}</div></div>
       ${autoHtml ? `<div class="tr-auto">${autoHtml}</div>` : ''}
       ${esConv ? this.convivenciaIAHtml(d.convivenciaIA, can) : this.trIaHtml(k, d, can)}
-      ${sec.auto && !sec.auto.revisado ? `<p class="tr-review">${ico('alert-triangle')}<span>Texto propuesto el ${fmtDate(sec.auto.fecha)} con datos de la plataforma: <strong>revise que la información sea correcta y esté completa</strong> antes de dar la sección por completa.</span></p>` : ''}
+
       ${d.analisis?.interpretaciones?.[k] && !conIA ? `<div class="tr-interp"><h4>${ico('sparkles')}Interpretación con IA</h4>${this.trInterpHtml(mesesES(d.analisis.interpretaciones[k]))}</div>` : ''}
       <div class="tr-escrito">${conAnalisis ? '' : `<p class="muted small">${esc(ayuda)}</p>`}
-      ${this.wdHtml(`sec|${id}|${k}`, { texto: () => this.trDoc(id)?.secciones?.[k]?.texto, set: t => this.trdSet(id, k, 'texto', t), can, oculto: conAnalisis, guia: k, iaTxt: conIA ? 'Volver a analizar con IA' : 'Con IA', ph: 'Escriba aquí los antecedentes...',
+      ${this.wdHtml(`sec|${id}|${k}`, { texto: () => this.trDoc(id)?.secciones?.[k]?.texto, set: t => this.trdSet(id, k, 'texto', t), can, oculto: conAnalisis, enCaja: !!conIA, guia: k, iaTxt: 'Generar análisis con IA',
+        aviso: sec.auto && !sec.auto.revisado && String(sec.texto || '').trim() ? `<p class="tr-review">${ico('alert-triangle')}<span>Borrador ${/IA/.test(sec.auto.por || '') ? 'con IA' : 'con datos de la plataforma'} del ${fmtDate(sec.auto.fecha)}. <strong>Puede editarlo.</strong> Revise que sea correcto y esté completo antes de dar la sección por completa.</span></p>` : '', ph: 'Escriba aquí los antecedentes...',
         ia: esConv ? 'app.analyzeConvivenciaAI()' : this.TR_IA[k] ? `app.analyzeTrSection('${k}')` : '', datos: can && this.trAutoText(k, State.trData) ? `app.autofillTrSection('${k}')` : '' })}</div>
       ${sec.actualizado ? `<p class="note">Actualizado el ${fmtDate(sec.actualizado)} por ${esc(sec.por || '')}.</p>` : ''}
       <div class="form-foot">
@@ -659,7 +662,8 @@ ${b.tagline}`;
       registros_del_anio: a.registros,
       ritmo: (RITMO_OPCIONES.find(o => o[0] === d.ritmo) || [, 'Sin definir'])[1],
       talleres: a.talleres.slice(0, 15),
-      observaciones_del_equipo: Object.fromEntries(TRASPASO_SECCIONES.map(([k]) => [k, anon(d.secciones[k]?.texto)]).filter(([, v]) => v))
+      observaciones_del_equipo: Object.fromEntries(TRASPASO_SECCIONES.map(([k]) => [k, anon(d.secciones[k]?.texto)]).filter(([, v]) => v)),
+      ...this.trContexto(a, { secciones: {} }, '', null)
     };
   },
   async analyzeTraspasoAI() {

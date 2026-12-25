@@ -68,7 +68,7 @@ Object.assign(app, {
   trInsertarPlantilla(btn, k) {
     const g = TR_GUIAS_SEC[k] || (typeof TR_GUIAS !== 'undefined' ? TR_GUIAS[k] : null);
     const h = btn.closest('.wdc')?.querySelector('.wd__hoja[contenteditable]');
-    if (!g || !h) return toast('Abra primero la hoja con «Escribir»', 'error');
+    if (!g || !h) return toast('Abra primero la hoja con «Escribir yo mismo(a)»', 'error');
     h.insertAdjacentHTML('beforeend', g.preguntas.map(p => `<h4>${esc(p)}</h4><p><br></p>`).join('')); this.wdInput(h); h.focus();
     toast('Plantilla insertada: responda debajo de cada pregunta');
   },

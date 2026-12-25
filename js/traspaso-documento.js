@@ -33,8 +33,22 @@ const mesNombre = x => {
   const i = k.length < 3 ? -1 : [MES_ES, MES_EN].map(l => l.findIndex(m => m === k || (k.length <= 4 && m.startsWith(k)))).find(n => n >= 0);
   return i === undefined || i < 0 ? String(x ?? '') : MES_ES[i];
 };
+/** «Pico» es una palabra ofensiva en Chile: se cambia por «máximo» en todo texto de la IA (también en lo ya guardado). */
+const sinPico = t => String(t ?? '')
+  .replace(/\b(horas?|mes(?:es)?|per[ií]odos?|semanas?|d[ií]as?|temporadas?|momentos?|épocas?)\s+picos?\b/gi, '$1 de mayor concentración')
+  .replace(/\b(?:puntos?\s+)?picos(?:\s+(?:máximos|más altos))?\b/g, 'puntos máximos').replace(/\b(?:punto\s+)?pico(?:\s+(?:máximo|más alto))?\b(?![áéíóúñ])/g, 'punto máximo')
+  .replace(/(^|[.\n•:¿¡"«]\s*|\*\*)Picos\b/g, '$1Puntos máximos').replace(/(^|[.\n•:¿¡"«]\s*|\*\*)Pico\b(?![áéíóúñ])/g, '$1Punto máximo');
+/** El curso al que pasa el grupo se nombra solo por su nivel: los cursos se fusionan y la letra puede cambiar. */
+const cursoNivel = c => String(c || '').replace(/\s*\(curso nuevo[^)]*\)/i, '').replace(/^(\d+\s*[°º]\s*(?:Básico|Medio))\s+[A-Z]$/i, '$1').trim();
+/** Quita la letra del próximo curso en una respuesta de la IA («7° Básico A» → «7° Básico»). */
+const sinLetra = (x, sig) => {
+  const m = String(sig || '').match(/^(\d+)\s*[°º]\s*(B|M)/i); if (!m) return x;
+  const re = new RegExp(`(\\b${m[1]}\\s*[°º]\\s*(?:año\\s+)?${m[2].toUpperCase() === 'B' ? '[Bb][áa]sico' : '[Mm]edio'})\\s+["“«']?[A-H]["”»']?(?![\\wáéíóúñ])`, 'g');
+  const f = y => typeof y === 'string' ? y.replace(re, '$1') : Array.isArray(y) ? y.map(f) : y && typeof y === 'object' ? Object.fromEntries(Object.entries(y).map(([k, v]) => [k, f(v)])) : y;
+  return f(x);
+};
 /** Cambia los meses en inglés de un texto. No toca un nombre propio («April Soto»: va seguido de otra palabra con mayúscula). */
-const mesesES = t => String(t ?? '').replace(/\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Apr|Aug|Sept|Dec)\b(?!\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ])/g, (m, _x, pos, todo) => {
+const mesesES = t => sinPico(t).replace(/\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Apr|Aug|Sept|Dec)\b(?!\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ])/g, (m, _x, pos, todo) => {
   const es = mesNombre(m === 'Sept' ? 'sep' : m), antes = todo.slice(0, pos);
   return !antes.trim() || /(?:[.\n•:¿¡"«]|\*\*)\s*$/.test(antes) ? capital(es) : es;
 });
@@ -69,6 +83,7 @@ const mesAnioHtml = (id, valor) => {
 };
 
 // ---------------- 2. ENFOQUE COMÚN DE LA IA ----------------
+const IA_PALABRAS = 'VOCABULARIO: no uses la palabra «pico» ni «picos» (en Chile es ofensiva): di «el máximo», «el valor más alto» o «el mes de mayor inasistencia».';
 const IA_ENFOQUE = `ESPECIALISTA: escribe como especialista del sistema educativo chileno en el tema consultado, con lenguaje técnico y pedagógico, preciso y comprensible para el equipo. Usa únicamente datos del tema: si aparece un dato de otro tema, no lo menciones. Cita normativa chilena solo si es del tema y estás seguro de ella. No escribas JSON ni llaves dentro de los textos.
 CIFRAS DE ASISTENCIA: siempre en porcentaje ("16,8 % de inasistencia en septiembre"); nunca como total de días del curso.
 ENFOQUE DE TODA RECOMENDACIÓN, MEDIDA O SUGERENCIA:
@@ -82,7 +97,7 @@ Que se note en QUÉ se hace y CÓMO, sin repetir los nombres de los enfoques en 
   API.call = async function (action, payload = {}) {
     if (action !== 'ai') return call.apply(this, arguments);
     const pide = /recomendaci|sugerenci|medidas|acciones|planific/i.test(payload.prompt || '');
-    const r = await call.call(this, action, pide ? { ...payload, prompt: `${IA_ENFOQUE}\n\n${payload.prompt}` } : payload);
+    const r = await call.call(this, action, { ...payload, prompt: `${pide ? `${IA_ENFOQUE}\n` : ''}${IA_PALABRAS}\n\n${payload.prompt || ''}` });
     return mesesDeep(r && r.json ? { ...r, json: iaDeep(r.json) } : r);
   };
 })();
@@ -109,19 +124,80 @@ const TR_BLOQUES = [
   ['reco', /recomend|qué conviene|qué hacer|acciones|claves para|familias|coordinaci/i, 'lightbulb', 'conv', '#1f7a4d'],
   ['proy', /proyecci|próximo|promovidos/i, 'compass', 'pie', '#6b46c1'],
   ['signif', /significa|interpreta/i, 'brain', 'obs', '#2f6fb3'],
-  ['clave', /puntos clave|ideas clave|qué muestran|patrones|cierra|cierre/i, 'list-checks', 'obs', '#2f6fb3']
+  ['clave', /puntos clave|ideas clave|qué muestran|patrones|cierra|cierre|cómo llega/i, 'list-checks', 'obs', '#2f6fb3']
 ];
 const trTipoBloque = t => TR_BLOQUES.find(b => b[1].test(t || '')) || ['texto', null, 'file-text', 'neutral', '#16285a'];
 
 Object.assign(app, {
   // ---------------- 3. SITUACIÓN FINAL Y CURSO SIGUIENTE ----------------
-  /** Curso al que pasa el grupo el próximo año ('' si egresa). */
+  /** Nivel al que pasa el grupo el próximo año, sin letra porque los cursos se pueden fusionar ('' si egresa). */
   trCursoSig(course) {
+    const g = this.cnGrupo ? this.cnGrupo(course) : null;
+    if (g) return cursoNivel(g.cursoNuevo || course); // curso nuevo: la ficha ya es la del próximo año
     if (this.trEsCierre && this.trEsCierre(course)) return '';
-    if (this.cnGrupo && this.cnGrupo(course)) return course; // curso nuevo: la ficha ya es la del próximo año
     const s = this.cursoSiguiente ? this.cursoSiguiente(course) : null;
-    return s ? String(s.curso || s) : '';
+    return s ? cursoNivel(s.curso || (typeof s === 'string' ? s : '')) : '';
   },
+
+  // ---------------- LO QUE OBSERVAN LOS DOCENTES Y DE DÓNDE VIENE CADA ESTUDIANTE ----------------
+  /** Texto de un punto: lo escrito por el equipo y, si lo hay, el texto con IA de las observaciones docentes. */
+  trTxt(d, k) { const s = d?.secciones?.[k] || {}; return [s.texto, s.ia && s.ia.texto].map(x => String(x || '').trim()).filter(Boolean).join('\n\n'); },
+  /** Para la presentación: lo escrito por el equipo o, si no hay, lo principal del análisis con IA. */
+  trTxtCorto(d, k) {
+    const t = this.trTxt(d, k); if (t) return t;
+    const x = k === 'convivencia' ? this.trConvTexto(d?.convivenciaIA) : d?.iaSecciones?.[k]?.texto; if (!x) return '';
+    return x.split(/\n\n+/).filter(b => /^(Cómo |Puntos clave|Patrones|Recomendaciones|Claves)/.test(b.trim())).join('\n\n');
+  },
+  /** Observaciones de los docentes para la IA: las de la ficha y las registradas en cada estudiante, sin nombres ni registros confidenciales. */
+  trObsDatos(a, d, ambito, cod) {
+    // En un curso nuevo, una observación puede nombrar a compañeros del curso de origen: también se quitan
+    const orig = new Set(a.activos.map(s => s.cursoOrigen).filter(Boolean)), gente = a.activos.concat(a.retirados, orig.size ? (State.rawStudents || []).filter(s => orig.has(s.curso)) : []);
+    const anio = String(State.traspasoAnio || today().slice(0, 4)), an = (x, n) => this.anonimizar(String(x || ''), gente).slice(0, n);
+    const ficha = {}, focos = [];
+    TR_DOCENTE.filter(x => !ambito || x[5] === ambito).forEach(([k, t, , , tipo]) => {
+      if (tipo === 'texto') { const x = an(this.trTxt(d, k), 420); if (x) ficha[t] = x; }
+      else (d?.secciones?.[k]?.estudiantes || []).slice(0, 12).forEach(e => { const s = a.activos.find(z => sameId(z.id, e.id)); if (e.motivo && s) focos.push(`${cod ? `${cod(s)}: ` : ''}${an(e.motivo, 140)}`); });
+    });
+    // Primero la más reciente de cada estudiante y luego las demás
+    const l = a.activos.map(s => (s.observations || []).filter(o => !o.isPrivate && String(o.date || '').startsWith(anio) && String(o.content || '').trim()).sort((x, y) => String(y.date).localeCompare(String(x.date))).map(o => ({ s, o })));
+    const orden = [0, 1, 2].flatMap(i => l.map(x => x[i]).filter(Boolean)), reg = orden.slice(0, 14).map(({ s, o }) => `${cod ? `${cod(s)}, ` : ''}${mesNombre(String(o.date).slice(5, 7))}: ${an(o.content, 170)}`);
+    const out = { ...(Object.keys(ficha).length ? { en_la_ficha: ficha } : {}), ...(focos.length ? { estudiantes_a_focalizar: focos } : {}), ...(reg.length ? { registradas_en_estudiantes: reg } : {}) };
+    return Object.keys(out).length ? out : undefined;
+  },
+  /** Curso del que viene un estudiante: el de origen (curso nuevo) o el del año anterior. */
+  trOrigen(s) {
+    if (s.cursoOrigen) return s.cursoOrigen;
+    const anio = +(State.traspasoAnio || today().slice(0, 4)), h = (s.historialCursos || []).filter(x => +x.anio < anio && x.curso).sort((x, y) => +y.anio - +x.anio)[0];
+    return h ? h.curso : '';
+  },
+  /** Trayectoria de los estudiantes que forman el curso: de qué cursos vienen, cómo han evolucionado y qué dicen las fichas de esos cursos. */
+  trTrayectoria(a, ambito, cod) {
+    const anio = +(State.traspasoAnio || today().slice(0, 4)), num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? null : n; };
+    const nuevo = this.cnGrupo && this.cnGrupo(State.traspasoCourse), notas = s => Object.fromEntries(Object.entries(s.calificaciones || {}).filter(([y]) => +y <= anio).map(([y, r]) => [y, num(r && r.promedioGeneral)]).filter(x => x[1] !== null));
+    const previo = s => (s.historialCursos || []).filter(h => +h.anio < anio), grupos = {};
+    a.activos.forEach(s => { const o = this.trOrigen(s); if (o) (grupos[o] = grupos[o] || []).push(s); });
+    const conAntes = a.activos.some(s => previo(s).length || Object.keys(notas(s)).some(y => +y < anio));
+    if (!Object.keys(grupos).length || (!nuevo && !conAntes)) return undefined;
+    const todos = State._studentsFull || State.rawStudents || [];
+    const out = { nota: 'el curso se forma con estos estudiantes; cada grupo trae su propia historia', grupos_de_origen: Object.entries(grupos).sort((x, y) => y[1].length - x[1].length).slice(0, 8).map(([curso, l]) => {
+      const porAnio = {}; l.forEach(s => Object.entries(notas(s)).forEach(([y, v]) => { (porAnio[y] = porAnio[y] || []).push(v); }));
+      const f = (State.traspasos || []).find(t => !t.nuevo && t.course === curso && +t.anio === (nuevo ? anio : anio - 1)), suyos = todos.filter(s => s.curso === curso || (s.historialCursos || []).some(h => h.curso === curso)).concat(a.activos);
+      const dice = f ? Object.fromEntries(TR_DOCENTE.filter(x => x[4] === 'texto' && (!ambito || x[5] === ambito)).map(([k, t]) => [t, this.anonimizar(this.trTxt(f, k).slice(0, 260), suyos)]).filter(x => x[1])) : {};
+      return { curso_de_origen: curso, estudiantes: l.length, ...(ambito === 'conv' ? { registros_de_convivencia: l.reduce((t, s) => t + (s.history || []).filter(h => !this.isCarta(h) && this.recordCategory(h) !== 'pie').length, 0) } : { asistencia_promedio_pct: this.asisProm(l), promedio_general_por_anio: Object.fromEntries(Object.entries(porAnio).map(([y, v]) => [y, +(v.reduce((t, x) => t + x, 0) / v.length).toFixed(1)])) }),
+        repitieron_antes: l.filter(s => previo(s).some(h => h.situacion === 'repite')).length, ...(Object.keys(dice).length ? { lo_que_observaron_sus_docentes: dice } : {}) };
+    }) };
+    if (cod) out.estudiantes = a.activos.slice(0, 48).map(s => [cod(s), this.trOrigen(s) || 'sin curso anterior', ...(ambito === 'conv' ? [`${(s.history || []).filter(h => !this.isCarta(h) && this.recordCategory(h) !== 'pie').length} registros`, (n => n ? `${n} protocolos` : '')((s.history || []).filter(h => h.type === PROTOCOLO).length)] : [`promedios ${Object.entries(notas(s)).map(([y, v]) => `${y}: ${v}`).join(', ') || 'sin notas'}`, `asistencia ${s.asistencia.real} %`]), this.isPie && this.isPie(s) ? 'PIE' : '', previo(s).some(h => h.situacion === 'repite') ? 'repitió antes' : ''].filter(Boolean).join(' | '));
+    return out;
+  },
+  /** Observaciones docentes y trayectoria: lo que se suma a los datos de cada análisis. */
+  trContexto(a, d, ambito, cod) {
+    const o = this.trObsDatos(a, d, ambito, cod), t = this.trTrayectoria(a, ambito);
+    return { ...(o ? { observaciones_de_los_docentes: o } : {}), ...(t ? { trayectoria_de_los_estudiantes: t } : {}) };
+  },
+  trAmbito(k) { return ['convivencia', 'disciplina', 'socioemocional', 'talleres'].includes(k) ? 'conv' : ['matricula', 'otros'].includes(k) ? '' : 'ped'; },
+  /** Huella de la lista de un curso nuevo: avisa si un análisis se hizo con otros estudiantes. */
+  trHuella(d) { const l = d && d.nuevo ? (d.estudiantes || []).map(e => String(e.id)).sort().join(',') : ''; let h = 0; for (const c of l) h = (h * 31 + c.charCodeAt(0)) | 0; return l ? `${d.estudiantes.length}_${h}` : ''; },
+  trViejoChip(d, huella) { return huella && huella !== this.trHuella(d) ? chip('Cambió la lista de estudiantes: vuelva a analizar', 'proto', 'alert-triangle') : ''; },
   /**
    * Situación final del estudiante en ese año. k: 'reprobado' (el consejo resolvió que repite),
    * 'promovido' (el consejo lo promovió: requiere PAI), 'pendiente' (no cumple los requisitos y falta la resolución) o ''.
@@ -162,9 +238,10 @@ Object.assign(app, {
   trIaMarco(course, a) {
     const x = a.situacion || { reprobados: [], promovidos: [], pendientes: [] }, sig = this.trCursoSig(course);
     if (!sig) return `\nCIERRE DE CICLO: la ficha se escribe al terminar el año y este curso egresa. Haz un balance y deja aprendizajes para el colegio; no planifiques un próximo año con este grupo.${x.reprobados.length ? ` Hay ${x.reprobados.length} estudiante(s) reprobado(s) que repiten el nivel: señala qué acompañamiento necesitan.` : ''}`;
-    const nv = this.nivelContexto(sig);
-    return `\nCIERRE Y PROYECCIÓN: la ficha se escribe AL TERMINAR el año. Primero cierra: cómo termina el curso y qué cambió. Luego proyecta: qué necesita el grupo al llegar a ${sig} (${nv.nivel}), donde es frecuente: ${nv.foco} No recomiendes acciones para lo que queda de este año.
-REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten ${course}: NO pasan a ${sig}. ${x.pendientes.length} no cumplen los requisitos y esperan la resolución del consejo; ${x.promovidos.length} fueron promovidos por el consejo y requieren Plan de Acompañamiento Individual.${x.reprobados.length ? ' Considéralos: distingue lo que necesita el grupo que avanza de lo que necesitan quienes repiten (acogida en su nuevo curso, partir de lo que sí lograron, no repetir la misma experiencia).' : ' No afirmes que alguien reprobó si no está resuelto.'}`;
+    const nv = this.nivelContexto(sig), SIN = `\nPRÓXIMO CURSO: nómbralo solo por su nivel (${sig}), nunca con letra: los cursos se pueden fusionar o reorganizar.`;
+    if (this.cnGrupo && this.cnGrupo(course)) return `\nCURSO NUEVO: es un ${sig} que se forma el próximo año con estudiantes de varios cursos (ver "trayectoria_de_los_estudiantes"). Haz una interpretación propia de ESTE grupo: con qué trayectoria llega cada grupo de origen, en qué se parecen y en qué difieren, qué produce la mezcla (vínculos, grupos pequeños que pueden quedar aislados, brechas) y qué necesita desde marzo. No copies la conclusión de un curso de origen ni la apliques a todos. En ${nv.nivel} es frecuente: ${nv.foco} Donde se pida cómo "cierra" el curso, explica cómo LLEGA el grupo.${x.reprobados.length ? ` ${x.reprobados.length} estudiante(s) de la lista figuran como reprobados: advierte que deben revisarse, porque repiten su nivel.` : ''}${SIN}`;
+    return `${SIN}\nCIERRE Y PROYECCIÓN: la ficha se escribe AL TERMINAR el año. Primero cierra: cómo termina el curso y qué cambió. Luego proyecta: qué necesita el grupo al llegar a ${sig} (${nv.nivel}), donde es frecuente: ${nv.foco} No recomiendes acciones para lo que queda de este año.
+REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten el nivel: NO pasan a ${sig}. ${x.pendientes.length} no cumplen los requisitos y esperan la resolución del consejo; ${x.promovidos.length} fueron promovidos por el consejo y requieren Plan de Acompañamiento Individual.${x.reprobados.length ? ' Considéralos: distingue lo que necesita el grupo que avanza de lo que necesitan quienes repiten (acogida en su nuevo curso, partir de lo que sí lograron, no repetir la misma experiencia).' : ' No afirmes que alguien reprobó si no está resuelto.'}`;
   },
 
   // ---------------- INASISTENCIA MENSUAL EN PORCENTAJE ----------------
@@ -227,7 +304,7 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten ${course}:
       if (v || n) { const ind = (v || n)[1].length; if (base === null) base = ind; return out.push({ t: 'li', n: ind > base + 1 ? 1 : 0, ord: n ? +n[2] : 0, x: (v ? v[2] : n[3]).trim() }); }
       base = null;
       const neg = l.match(/^\*\*([^*]+)\*\*:?$/);
-      if (neg || (/:$/.test(l) && l.length <= 100 && !/\.\s/.test(l))) return out.push({ t: 'h', x: (neg ? neg[1] : l).replace(/:$/, '').trim() });
+      if (neg || (/:$/.test(l) && l.length <= 100 && !/\.\s/.test(l))) return out.push({ t: 'h', x: (neg ? neg[1] : l).replace(/:$/, '').trim().replace(/^((?:Proyección para|Qué conviene hacer en)\s+\d+° (?:Básico|Medio)) [A-Z]$/, '$1') });
       out.push({ t: 'p', x: l });
     });
     return out;
@@ -310,19 +387,20 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten ${course}:
           <span class="wd__sep"></span>${b('bold', 'bold', 'Negrita')}${b('insertUnorderedList', 'list', 'Viñetas')}${b('insertOrderedList', 'list-ordered', 'Lista numerada')}${b('indent', 'indent-increase', 'Aumentar sangría')}${b('outdent', 'indent-decrease', 'Disminuir sangría')}
           <span class="wd__sep"></span>${b('undo', 'undo-2', 'Deshacer')}${b('redo', 'redo-2', 'Rehacer')}
           <span class="wd__estado" role="status"></span><button type="button" class="btn btn--sm btn--primary" onclick="app.wdCerrar(${u})">${ico('check')}Listo</button></div>
-        <div class="wd__mesa"><div class="wd__hoja" contenteditable="true" spellcheck="true" lang="es" role="textbox" aria-multiline="true" aria-label="Hoja para escribir" data-ph="${esc(c.ph || 'Escriba aquí...')}" onfocus="document.execCommand('defaultParagraphSeparator', false, 'p')" oninput="app.wdInput(this)" onpaste="app.wdPegar(event)">${this.trHtml(this.trParse(t), 'editar')}</div></div>
+        <div class="wd__mesa"><div class="wd__hoja" contenteditable="true" spellcheck="true" lang="es" role="textbox" aria-multiline="true" aria-label="Hoja para escribir" data-ph="${esc(c.ph || 'Escriba aquí...')}" onfocus="document.execCommand('defaultParagraphSeparator', false, 'p')" oninput="app.wdInput(this)" onpaste="app.wdPegar(event)">${this.trHtml(this.trParse(c.tarjetas ? mesesES(t) : t), 'editar')}</div></div>
         ${c.guia && this.trGuiaInlineHtml ? this.trGuiaInlineHtml(c.guia, false) : ''}</div>`;
     }
     const otros = c.can ? `${c.datos ? `<button type="button" class="btn btn--sm" onclick="${c.datos}">${ico('wand-2')}${t ? 'Agregar' : 'Usar'} datos de la plataforma</button>` : ''}` : '';
     if (t && c.tarjetas) return this.trTarjetas(t);
-    // Si el punto ya tiene un análisis con IA, la zona para escribir queda plegada
-    if (c.oculto && !t) return c.can ? `<div class="row-actions wd-mini"><button type="button" class="btn btn--sm btn--ghost" onclick="app.wdAbrir(${u})">${ico('pen-line')}Agregar un texto propio</button>${c.ia ? `<button type="button" class="btn btn--sm btn--ghost" onclick="${c.ia}">${ico('sparkles')}Volver a analizar con IA</button>` : ''}</div>` : '';
-    if (c.oculto) return `<details class="wd-mas"><summary>${ico('file-text')}Ver el texto escrito por el equipo</summary>${this.wdVer(t, c, u, otros)}</details>`;
-    if (t) return this.wdVer(t, c, u, otros);
+    // Si el punto ya tiene un análisis con IA, la zona para escribir queda plegada (sus botones están en el recuadro del análisis)
+    const mini = c.oculto && c.can && !c.enCaja ? `<div class="row-actions wd-mini">${c.ia ? `<button type="button" class="btn btn--sm btn--ia" onclick="${c.ia}">${ico('sparkles')}Analizar este punto con IA</button>` : ''}${t ? '' : `<button type="button" class="btn btn--sm" onclick="app.wdAbrir(${u})">${ico('pen-line')}Escribir mi propio texto</button>`}</div>` : '';
+    if (c.oculto && !t) return mini;
+    if (c.oculto) return `${mini}<details class="wd-mas"><summary>${ico('file-text')}${c.aviso ? 'Ver el borrador con datos de la plataforma (por revisar)' : 'Ver el texto escrito por el equipo'}</summary>${c.aviso || ''}${this.wdVer(t, { ...c, ia: '' }, u, otros)}</details>`;
+    if (t) return `${c.aviso || ''}${this.wdVer(t, c, u, otros)}`;
     if (!c.can) return '<p class="muted small">Sin registro.</p>';
     return `<div class="wd-elegir"><p><strong>¿Cómo quiere completar este punto?</strong></p><div class="wd-elegir__op">
-        <button type="button" class="wd-op" onclick="app.wdAbrir(${u})">${ico('pen-line')}<span><strong>Escribir</strong><small>Se abre una hoja en blanco</small></span></button>
-        ${c.ia ? `<button type="button" class="wd-op wd-op--ia" onclick="${c.ia}">${ico('sparkles')}<span><strong>${esc(c.iaTxt || 'Con IA')}</strong><small>La IA propone y usted corrige</small></span></button>` : ''}</div>${otros ? `<div class="row-actions">${otros}</div>` : ''}</div>`;
+        <button type="button" class="wd-op" onclick="app.wdAbrir(${u})">${ico('pen-line')}<span><strong>Escribir yo mismo(a)</strong><small>Se abre una hoja en blanco</small></span></button>
+        ${c.ia ? `<button type="button" class="wd-op wd-op--ia" onclick="${c.ia}">${ico('sparkles')}<span><strong>${esc(c.iaTxt || 'Generar análisis con IA')}</strong><small>Después lo puede editar</small></span></button>` : ''}</div>${otros ? `<div class="row-actions">${otros}</div>` : ''}</div>`;
   },
   /** Texto guardado como documento, con sus botones. */
   wdVer(t, c, u, otros) {
@@ -367,7 +445,7 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten ${course}:
   trIaTexto(j, conv, sig) {
     const li = l => (Array.isArray(l) ? l : l ? [l] : []).map(iaItem).filter(Boolean).map(x => `• ${String(x).replace(/\s*\n\s*/g, ' ').replace(/^[•-]\s*/, '')}`).join('\n');
     const b = (t, x) => x ? `${t}:\n${x}` : '';
-    return [b('Cómo cierra el curso', String(j.cierre || j.analisis || j.texto || '').trim()), b('Puntos clave', li(j.puntos_clave || j.puntos)), conv ? b('Principales problemas de convivencia', li(j.problemas_principales)) : '',
+    return [b(this.cnGrupo && this.cnGrupo(State.traspasoCourse) ? 'Cómo llega el grupo' : 'Cómo cierra el curso', String(j.cierre || j.analisis || j.texto || '').trim()), b('Puntos clave', li(j.puntos_clave || j.puntos)), conv ? b('Principales problemas de convivencia', li(j.problemas_principales)) : '',
       b(sig ? `Proyección para ${sig}` : 'Lo que deja este curso', iaProyTexto(j.proyeccion)), b('Amenazas si no se actúa', li(j.amenazas_si_no_se_actua)), b('Meses más críticos', li(j.meses_criticos)),
       b(sig ? 'Recomendaciones para el próximo año' : 'Recomendaciones para el colegio', li(j.recomendaciones))].filter(Boolean).join('\n\n');
   },
@@ -422,7 +500,7 @@ REPROBADOS: ${x.reprobados.length} estudiante(s) reprobaron y repiten ${course}:
         const tipo = x => { const m = x.motivos.join(' '), as = /asistencia/i.test(m), no = /asignatura|promedio/i.test(m); return as && no ? 'ambas' : as ? 'asis' : no ? 'notas' : 'marca'; };
         const todos = [...R, ...P, ...E, ...otros], c = t => todos.filter(x => tipo(x) === t).length;
         return [`${total} de ${a.activos.length} estudiantes (${pc(total)} %) requieren atención por su promoción: ${y([R.length ? pl(R.length, 'reprobó y repite', 'reprobaron y repiten') : '', E.length ? `${pl(E.length, 'no cumple', 'no cumplen')} los requisitos y ${E.length === 1 ? 'espera' : 'esperan'} al consejo` : '', P.length ? pl(P.length, 'fue promovido por el consejo', 'fueron promovidos por el consejo') : '', otros.length ? `${pl(otros.length, 'cumple', 'cumplen')} los requisitos, pero con señales de riesgo` : ''].filter(Boolean))}.`,
-          B(`Reprobados: repiten ${course}`, R.map(fila)), B('No cumplen los requisitos y falta la resolución del consejo', E.map(fila)), B('Promovidos por el consejo, con plan de acompañamiento', P.map(fila)), B('En riesgo, aunque cumplen los requisitos', otros.map(fila)),
+          B('Reprobados: repiten el nivel', R.map(fila)), B('No cumplen los requisitos y falta la resolución del consejo', E.map(fila)), B('Promovidos por el consejo, con plan de acompañamiento', P.map(fila)), B('En riesgo, aunque cumplen los requisitos', otros.map(fila)),
           B(SIGNIFICA, [c('asis') ? `En ${est(c('asis'))} la causa es solo la asistencia: la dificultad es llegar a clases, no aprender. Más tareas o reforzamiento no lo resuelven.` : '', c('notas') ? `En ${est(c('notas'))} la causa son las notas, con asistencia suficiente: están en clases y no logran lo esperado, por lo que hay que revisar cómo aprenden y qué apoyo reciben.` : '', c('ambas') ? `En ${est(c('ambas'))} se juntan asistencia y notas: es el grupo más frágil y el primero que se debe acompañar.` : '', c('marca') ? `${est(c('marca'))} no ${c('marca') === 1 ? 'tiene' : 'tienen'} notas ni asistencia en riesgo, pero el equipo ${c('marca') === 1 ? 'lo identificó' : 'los identificó'}: explique aquí el motivo.` : '']),
           R.length ? B('Quienes repiten', ['Antes de marzo, conversar con cada estudiante y su familia: qué pasó este año, qué sí logró y qué necesita para que no sea la misma experiencia.', 'Entregar a su nuevo profesor(a) jefe lo que le resultó y presentarlo al curso que lo recibe con un rol positivo.']) : '',
           reco([P.length + E.length ? 'Plan de Acompañamiento Individual desde marzo para quienes el consejo promueva (Decreto 67, art. 11), con pocas metas y revisión mensual con el estudiante.' : '', c('asis') + c('ambas') ? 'Entrevista con la familia para entender por qué falta y acordar una acción concreta (transporte, salud, horarios), con contacto el mismo día de cada ausencia.' : '', c('notas') + c('ambas') ? 'Evaluar con tareas prácticas y retroalimentación, para saber qué puede hacer con apoyo y no solo la nota final.' : '', !(P.length + E.length + c('asis') + c('notas') + c('ambas')) ? 'Revisar con el profesor(a) jefe los apoyos ya acordados y su continuidad.' : ''])];

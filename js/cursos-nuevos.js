@@ -114,16 +114,17 @@ Object.assign(app, {
     const estudiantes = sel.map(([id, metodo]) => { const s = porId.get(id); return s ? { id, nombre: this.formatStudentName(s.name), cursoOrigen: this.cnCursoDe(s), metodo } : null; }).filter(Boolean);
     try {
       if (g) {
-        State.trDraft.estudiantes = estudiantes; State.trDraft.estudiantes.forEach(() => {});
-        await this.saveTraspaso(true); toast('Estudiantes del curso actualizados'); this.renderTraspaso(); icons(); return;
+        const antes = this.trHuella(State.trDraft); State.trDraft.estudiantes = estudiantes;
+        await this.saveTraspaso(true); toast('Estudiantes del curso actualizados'); this.renderTraspaso(); icons();
+        if (antes !== this.trHuella(State.trDraft)) this.cnProponerIA(true); return;
       }
       const curso = State.cn.curso, anioNuevo = String(el('cn-anio')?.value || State.cn.anioNuevo);
       if (!curso) { toast('Elija el curso nuevo', 'error'); return false; }
       const anio = String(State.traspasoAnio || today().slice(0, 4)), nombre = this.cnNombreCurso(curso, anioNuevo), id = this.traspasoId(nombre, anio);
       if ((State.traspasos || []).some(t => t.id === id)) { toast('Ya existe la ficha de ese curso nuevo. Ábrala desde la lista.', 'error'); return false; }
       await DB.save('traspasos', { id, course: nombre, anio, nuevo: true, cursoNuevo: curso, anioNuevo, profesorJefe: State.cn.profesorJefe || '', estudiantes, secciones: {}, asignaciones: {}, creadoPor: State.currentUser.name, creado: today() });
-      notice({ type: 'success', title: 'Ficha del curso nuevo creada', msg: `${nombre}: ${estudiantes.length} estudiante(s).` });
-      this.openTraspaso(nombre);
+      toast(`Ficha creada: ${nombre}, ${estudiantes.length} estudiante(s)`);
+      this.openTraspaso(nombre); this.cnProponerIA(false);
     } catch (e) { notice({ type: 'error', title: 'No se pudo guardar', msg: e.message }); return false; }
   },
   cnPanelHtml(g) {

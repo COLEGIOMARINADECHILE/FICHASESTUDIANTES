@@ -2293,7 +2293,18 @@ button.asj-chip{cursor:pointer;font:inherit}button.asj-chip:hover{filter:brightn
 .wd-op--ia svg { color: #3730a3; }
 .wd-op--ia small { color: #4b4a86; }
 
-.tr-tjs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 0.7rem; }
+/* Las tarjetas se reparten todo el ancho: si una queda sola en su fila, la ocupa completa */
+.tr-tjs, .tr-sits, .tr-conc__grid, .reu-ia__grid, .trd-grid { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0.7rem; }
+.tr-tjs > *, .tr-sits > *, .tr-conc__grid > *, .reu-ia__grid > * { flex: 1 1 min(20rem, 100%); min-width: 0; }
+.trd-grid > * { flex: 1 1 min(24rem, 100%); min-width: 0; }
+.tr-tjs > [data-ancho], .tr-conc__grid > [data-bloque="conclusion_general"], .tr-conc__grid > [data-bloque="proyeccion"], .reu-ia__grid > [data-bloque="panorama"], .reu-ia__grid > [data-bloque="sintesis"], .trd-grid > .trd-card:has(.wd__barra), .trd-grid > .trd-card:has(.tr-interp--ia) { flex-basis: 100%; }
+.tr-tj, .tr-conc__card, .reu-ia__card { container-type: inline-size; }
+/* En una tarjeta ancha, los puntos van en dos columnas para leerlos mejor */
+@container (min-width: 46rem) { .tr-tj > ul, .tr-tj > ol, .tr-conc__card > .reu-ia__list, .reu-ia__card > .reu-ia__list { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 2.2rem; } }
+.tr-tj > :is(ul, ol) > li:last-child:nth-child(odd), :is(.tr-conc__card, .reu-ia__card) > .reu-ia__list > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (max-width: 640px) { #traspaso-body .panel { grid-template-columns: minmax(0, 1fr); } }
+.tr-ayuda { flex-basis: 100%; display: flex; align-items: flex-start; gap: 0.4rem; margin: 0; font-size: 0.9rem; }
+.tr-ayuda svg { flex: none; width: 1rem; height: 1rem; margin-top: 0.2rem; }
 .tr-tj { color: #1c2434; line-height: 1.5; }
 .tr-tj[data-ancho] { grid-column: 1 / -1; }
 .tr-tj[data-tone="proto"] h4 { color: #b42318; } .tr-tj[data-tone="warn"] h4 { color: #8a5a00; } .tr-tj[data-tone="conv"] h4 { color: #1f7a4d; } .tr-tj[data-tone="pie"] h4 { color: #6b46c1; } .tr-tj[data-tone="obs"] h4 { color: #2a5f99; }
@@ -2302,7 +2313,7 @@ button.asj-chip{cursor:pointer;font:inherit}button.asj-chip:hover{filter:brightn
 .tr-tj ul.tr-meses { padding: 0; list-style: none; gap: 0.5rem; }
 .tr-meses li { display: grid; gap: 0.2rem; justify-items: start; }
 .tr-mes { padding: 0.1rem 0.6rem; border-radius: 999px; background: #f6e3b8; color: #6b4600; font-size: 0.84rem; font-weight: 700; }
-.tr-sits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: 0.7rem; margin-bottom: 0.8rem; }
+.tr-sits { margin-bottom: 0.8rem; }
 .tr-sits:empty { display: none; }
 .tr-sit { padding: 0.8rem 0.95rem; border-radius: 12px; background: var(--tone-warn-soft); }
 .tr-sit[data-tone="proto"] { background: var(--tone-proto-soft); } .tr-sit[data-tone="conv"] { background: var(--tone-conv-soft); }
