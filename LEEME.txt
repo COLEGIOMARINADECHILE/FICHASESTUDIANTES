@@ -1,4 +1,4 @@
-VERSION 2027-01-08a  (se ve debajo del menú lateral)
+VERSION 2027-01-08b  (se ve debajo del menú lateral)
 
 1) SUBA ESTOS ARCHIVOS A GITHUB, TODOS JUNTOS, respetando las carpetas:
  - css\app.css

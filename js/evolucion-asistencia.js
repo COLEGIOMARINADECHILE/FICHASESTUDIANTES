@@ -159,8 +159,10 @@ Devuelve SOLO un JSON: {"planes": [{"n": 0, "plan": "Nombre del plan", "objetivo
     Object.values(cursos).forEach(l => { const m = this.asisMeses(l, anio); if (m.length) n++; m.forEach(x => { const t = suma[x.k] = suma[x.k] || [0, 0]; t[0] += x.asis * l.length; t[1] += l.length; }); });
     if (!n) return guardado || null;
     const meses = Object.fromEntries(Object.entries(suma).map(([k, [s, t]]) => [k, +(s / t).toFixed(1)])), out = { meses, cursos: n };
-    if (!State.verAnio && anio === today().slice(0, 4) && (hasAccess('configurar_sistema') || hasAccess('gestionar_usuarios')) && !this._evoGuardado && (!guardado || guardado.fecha !== today()) && JSON.stringify(guardado && guardado.meses) !== JSON.stringify(meses)) {
-      this._evoGuardado = true; DB.saveVars({ asisColegio: { ...(v.asisColegio || {}), [anio]: { ...out, fecha: today() } } }).catch(() => {});
+    // Se guarda solo cuando cambia (al entrar un administrador o al subir los informes), para quienes ven algunos cursos
+    const firma = m => MESES.map(k => m && m[k] !== undefined ? m[k] : '-').join('|'), f = anio + firma(meses);
+    if (!State.verAnio && anio === today().slice(0, 4) && (hasAccess('configurar_sistema') || hasAccess('gestionar_usuarios')) && this._evoGuardado !== f && firma(guardado && guardado.meses) !== firma(meses)) {
+      this._evoGuardado = f; DB.saveVars({ asisColegio: { ...(v.asisColegio || {}), [anio]: { ...out, fecha: today() } } }).catch(() => {});
     }
     return out;
   },
@@ -246,6 +248,12 @@ Devuelve SOLO un JSON: {"planes": [{"n": 0, "plan": "Nombre del plan", "objetivo
 (() => {
   const HECHOS = new WeakSet(), listo = d => { if (d && !HECHOS.has(d)) { HECHOS.add(d); try { app.asisActualizaDoc(d); } catch (e) { console.warn(e); } } return d; };
   ['getTraspasoDoc', 'trDoc', 'getRiskDoc'].forEach(f => { const o = app[f]; app[f] = function () { return listo(o.apply(this, arguments)); }; });
+  // Promedio del colegio al día sin que nadie tenga que abrir una ficha: al cargar los datos y al subir los informes de asistencia
+  let espera = 0; const alDia = () => { clearTimeout(espera); espera = setTimeout(() => { try { if (State.currentUser && !State.verAnio) app.evoColegio(today().slice(0, 4)); } catch (e) { console.warn(e); } }, 3000); };
+  const carga = DB.load, lote = DB.batch, guarda = DB.save;
+  DB.load = async function () { const r = await carga.apply(this, arguments); alDia(); return r; };
+  DB.batch = async function (ops) { const r = await lote.apply(this, arguments); if ((ops || []).some(o => o.col === 'students')) alDia(); return r; };
+  DB.save = async function (col) { const r = await guarda.apply(this, arguments); if (col === 'students') alDia(); return r; };
   const dib = app.drawTraspasoCharts;
   app.drawTraspasoCharts = function (a) { dib.apply(this, arguments); this.evoPintar(a); };
 })();
