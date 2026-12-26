@@ -109,7 +109,7 @@ Object.assign(app, {
     Object.values(d.secciones || {}).forEach(s => { pon(s, 'texto'); pon(s && s.ia, 'texto'); });
     Object.values(d.iaSecciones || {}).forEach(s => pon(s, 'texto'));
     if (d.analisis) d.analisis = f(d.analisis);
-    [d.academico, d.convivencia].forEach(l => Array.isArray(l) && l.forEach(r => ['evidencia', 'medidas', 'amenaza', 'meses'].forEach(k => pon(r, k))));
+    [d.academico, d.convivencia].forEach(l => Array.isArray(l) && l.forEach(r => ['analisis', 'evidencia', 'medidas', 'amenaza', 'meses'].forEach(k => pon(r, k))));
     (d.sugerencias || []).forEach(s => ['titulo', 'objetivo', 'detalle'].forEach(k => pon(s, k)));
   },
 

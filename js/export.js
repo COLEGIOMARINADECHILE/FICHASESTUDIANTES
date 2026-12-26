@@ -427,7 +427,7 @@ Object.assign(app, {
       let d; if (e.tagName === 'TR') { d = document.createElement('tr'); d.innerHTML = `<td colspan="50" style="border:0;padding:0;height:${alto}px"></td>`; } else { d = document.createElement(e.tagName === 'LI' ? 'li' : 'div'); d.style.cssText = `display:block;height:${alto}px;margin:0;padding:0;border:0`; }
       d.dataset.salto = '1'; e.parentNode.insertBefore(d, despues ? e.nextSibling : e);
     };
-    const titulo = e => e.matches('.doc-h,h3,h4') || (e.tagName === 'P' && e.firstElementChild && e.firstElementChild.tagName === 'STRONG' && e.textContent.trim().length < 110 && !/\.$/.test(e.textContent.trim()));
+    const titulo = e => e.matches('.doc-h,h3,h4') || (e.tagName === 'TR' && e.querySelector('th') && !e.querySelector('td')) || (e.tagName === 'P' && e.firstElementChild && e.firstElementChild.tagName === 'STRONG' && e.textContent.trim().length < 110 && !/\.$/.test(e.textContent.trim()));
     [...caja.querySelectorAll('*')].forEach(e => {
       if (e.dataset && e.dataset.salto) return;
       const c = getComputedStyle(e), r = e.getBoundingClientRect(); if (!r.height && !e.matches('.html2pdf__page-break')) return;

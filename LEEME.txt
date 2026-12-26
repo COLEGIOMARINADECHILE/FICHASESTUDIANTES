@@ -1,4 +1,4 @@
-VERSION 2027-01-08b  (se ve debajo del menú lateral)
+VERSION 2027-01-09a  (se ve debajo del menú lateral)
 
 1) SUBA ESTOS ARCHIVOS A GITHUB, TODOS JUNTOS, respetando las carpetas:
  - css\app.css
@@ -11,6 +11,7 @@ VERSION 2027-01-08b  (se ve debajo del menú lateral)
  - js\asistencia-justificada.js
  - js\buscador.js
  - js\calendario-entrevistas.js
+ - js\cargas.js
  - js\cierre-ciclo.js
  - js\consejo.js
  - js\consejo-plus.js
@@ -29,6 +30,7 @@ VERSION 2027-01-08b  (se ve debajo del menú lateral)
  - js\fichas-sin-curso.js
  - js\firmas-funciones.js
  - js\historial-funcionario.js
+ - js\imports.js
  - js\logo-isl.js
  - js\mejoras-ia.js
  - js\panel-lateral.js

@@ -789,7 +789,7 @@ window.app = {
     const s = this.current();
     if (!s) return this.navigate('students');
     el('plan-type-select').innerHTML = options(PLAN_TYPES);
-    el('lbl-dias-totales').textContent = State.variables.diasTotalesClases || 180;
+    el('lbl-dias-totales').textContent = parseInt(s.diasTotales) || State.variables.diasTotalesClases || 180;
     el('input-inasistencias').value = s.asistencia.inasistencias;
     el('input-atrasos').value = s.asistencia.atrasos;
     el('input-just-tipo').innerHTML = `<option value="">Ninguno</option>${options(JUSTIFICATIVO_TYPES)}`;
@@ -870,6 +870,7 @@ window.app = {
     el('monthly-absences').innerHTML = `
       <div class="panel__head"><h2>${ico('calendar-range')}Inasistencias por mes</h2>${chip(`Total del año: ${total} días`, 'obs')}</div>
       <div class="months">${MESES.map(k => { const v = parseInt(m[k]) || 0; return `<div class="month" data-level="${v >= 5 ? 'high' : v >= 3 ? 'mid' : v > 0 ? 'low' : 'none'}"><span class="month__label">${k}</span><span class="month__num num">${v}</span></div>`; }).join('')}</div>
+      ${total ? `<p class="small">${(t => `Faltó <strong>${total} ${total === 1 ? 'día' : 'días'}</strong> en el año${s.asistencia ? ` (asistencia ${this.asisTexto(s)})` : ''}. ${t.length > 1 ? 'Los meses en que más faltó son' : 'El mes en que más faltó es'} ${t.map(([k, v]) => `${mesNombre(k)} (${v} ${v === 1 ? 'día' : 'días'})`).join(', ').replace(/, ([^,]*)$/, ' y $1')}.`)(MESES.map(k => [k, parseInt(m[k]) || 0]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3))}</p>` : ''}
       ${s.inasistenciasActualizadas ? `<p class="note">Datos cargados desde Excel el ${fmtDate(s.inasistenciasActualizadas)}.</p>` : ''}`;
   },
   async saveAsistencia() {
@@ -1443,7 +1444,7 @@ window.app = {
       <div class="option-block option-block--destacado"><h3>${ico('list-checks')}Listas de curso del SIGE (recomendado)</h3><p class="muted small">Suba una o varias "Lista de Curso" del SIGE: se detecta el curso, se agregan los nuevos, se registran cambios de curso y se le muestran los retirados para que los confirme. Se puede deshacer.</p><button class="btn btn--primary" onclick="app.openSigeImport()">${ico('upload')}Actualizar con listas del SIGE</button></div>
       <div class="option-block"><h3>${ico('file-text')}Opción 1: subir PDF (sistema SIGE)</h3><p class="muted small">El sistema extrae automáticamente el RUN y el nombre.</p><input type="file" id="pdf-upload" class="file" accept="application/pdf" onchange="app.handlePDFUpload(event)"></div>
       <div class="option-block"><h3>${ico('clipboard-paste')}Opción 2: pegar desde Excel</h3><textarea id="excel-paste-data" class="input num" rows="4" placeholder="Pegue aquí los datos copiados desde Excel..."></textarea><button class="btn" onclick="app.handleExcelPaste()">${ico('check')}Procesar texto pegado</button></div>
-      <div class="option-block"><h3>${ico('file-spreadsheet')}Opción 3: inasistencias por mes (Excel del curso)</h3><p class="muted small">Suba el informe de inasistencias por curso. Se detecta el curso, se leen marzo a diciembre y el total, y se muestra el resultado antes de guardar. El porcentaje no se utiliza.</p><button class="btn" onclick="app.openAttendanceImport()">${ico('upload')}Seleccionar Excel de inasistencias</button></div>
+      <div class="option-block"><h3>${ico('file-spreadsheet')}Opción 3: inasistencias por mes (Excel del curso)</h3><p class="muted small">Suba el informe de inasistencias por curso. Se detecta el curso, se leen marzo a diciembre y el total, y se muestra el resultado antes de guardar. Se cargan solo los estudiantes que están en la lista del curso.</p><button class="btn" onclick="app.openAttendanceImport()">${ico('upload')}Seleccionar Excel de inasistencias</button></div>
       <div class="option-block"><h3>${ico('puzzle')}Opción 4: planes PIE en Word (varios a la vez)</h3><p class="muted small">PAI y PACI en .docx. Se identifica a cada estudiante por RUN o nombre, se guardan en Drive y se agregan a su ficha con sus ámbitos de intervención.</p><button class="btn" onclick="app.openPiePlansImport()">${ico('file-up')}Cargar planes PIE</button></div>
       <div class="option-block"><h3>${ico('folder-sync')}Opción 5: documentos por estudiante desde Google Drive</h3><p class="muted small">Informes, derivaciones, evaluaciones y certificados. Se vinculan los archivos de una carpeta de Drive a la ficha de cada estudiante según el nombre de su carpeta, sin volver a subirlos.</p><button class="btn" onclick="app.openDriveLink()">${ico('link')}Vincular carpeta de Drive</button></div>
     </section>`;

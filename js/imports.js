@@ -106,6 +106,7 @@ Object.assign(app, {
         if (m && colMes[m] === undefined) colMes[m] = i;
       });
       const colTotal = H.findIndex(c => !String(c).includes('%') && ['INAS', 'TOTAL', 'INASISTENCIAS'].includes(N(c)));
+      const colPct = H.findIndex(c => /%/.test(String(c)) && /INAS/i.test(String(c)));
       if (!Object.keys(colMes).length) return toast('No se encontraron columnas de meses en el Excel', 'error');
 
       const curso = ALL_COURSES.find(c => N(c) === N(cursoExcel)) || State.filterCourse || el('upload-course-select')?.value || '';
@@ -122,15 +123,17 @@ Object.assign(app, {
         // Por RUN (actual o anterior); si no, queda pendiente para buscarlo por nombre
         const est = State.rawStudents.find(x => this.limpiarRut(x.rut) === rut || String(x.id).toUpperCase() === rut) || (mapaRut.get(rut) || null);
         if (est) usados.add(String(est.id));
-        registros.push({ rut, rutOriginal: String(f[colRut]).trim(), nombre, meses, total, studentId: est ? String(est.id) : null });
+        const cp = colPct >= 0 ? f[colPct] : '', pct = typeof cp === 'number' ? (cp <= 1 ? cp * 100 : cp) : parseFloat(String(cp).replace('%', '').replace(',', '.'));
+        registros.push({ rut, rutOriginal: String(f[colRut]).trim(), nombre, meses, total, pct: isNaN(pct) ? null : pct, studentId: est ? String(est.id) : null });
       }
+      this.attDias(registros);
       // Quienes no calzan por RUN: ¿es la misma persona con otro RUN? (se propone «mismo estudiante»; usted puede cambiarlo en la tabla)
       registros.filter(r => !r.studentId && r.nombre).forEach(r => {
         const c = this.rutCandidatoPorNombre(r.nombre, usados);
         if (c) { usados.add(String(c.id)); r.studentId = String(c.id); r.cambioRut = { id: String(c.id), rutAnterior: c.rut || '', nombreActual: c.name, modo: 'mismo' }; }
       });
       if (!registros.length) return toast('No se encontraron estudiantes en el Excel', 'error');
-      State.attendanceImport = { archivo: file.name, cursoExcel, curso, origen: State.currentView === 'students' ? State.filterCourse : '', registros, opts: { crear: true, mover: true, retirar: false } };
+      State.attendanceImport = { archivo: file.name, cursoExcel, curso, origen: State.currentView === 'students' ? State.filterCourse : '', registros, opts: { crear: false, mover: false, retirar: false } };
       ui.modal({ title: `Revisar inasistencias: ${curso || 'curso sin identificar'}`, icon: 'file-spreadsheet', tone: 'obs', size: 'xl', okText: 'Guardar inasistencias', body: '<div id="attendance-import-content"></div>', onOk: () => this.confirmAttendanceImport() });
       this.renderAttendanceImport();
     } catch (err) {
@@ -139,6 +142,13 @@ Object.assign(app, {
     }
   },
 
+  /** Días de clases de cada estudiante, según sus inasistencias y el «% Inas.» del informe (quien ingresó o se retiró durante el año tiene menos días). */
+  attDias(l) {
+    const vale = d => d >= 5 && d <= 220, calc = r => r.pct > 0 && r.total > 0 ? Math.round(r.total / r.pct * 100) : null, n = {};
+    l.filter(r => r.total >= 8).forEach(r => { const d = calc(r); if (d && vale(d)) n[d] = (n[d] || 0) + 1; });
+    const comun = +(Object.entries(n).sort((a, b) => b[1] - a[1])[0] || [0])[0];
+    l.forEach(r => { const d = calc(r); r.dias = comun && (r.total === 0 && r.pct !== null || r.pct > 0 && Math.abs(r.total / comun * 100 - r.pct) < 0.011) ? comun : d && vale(d) ? d : null; });
+  },
   renderAttendanceImport() {
     const imp = State.attendanceImport;
     if (!imp) return;
@@ -148,18 +158,20 @@ Object.assign(app, {
       if (!r.studentId) { r.estado = 'nuevo'; return; }
       const raw = State.rawStudents.find(x => sameId(x.id, r.studentId));
       r.cursoActual = raw ? this.courseNameOf(raw) : '';
-      r.estado = destino && N(r.cursoActual) !== N(destino) ? 'otroCurso' : 'ok';
+      r.estado = destino && N(r.cursoActual) !== N(destino) ? 'otroCurso' : raw && raw.status === 'blocked' ? 'retirado' : 'ok';
     });
+    // Solo se cargan los estudiantes que están en la lista del curso, salvo que se marque lo contrario
+    imp.registros.forEach(r => { r.carga = r.estado === 'ok' || (r.estado === 'nuevo' && imp.opts.crear) || (r.estado === 'otroCurso' && imp.opts.mover); });
     // Contraste con lo que ya hay en la plataforma (contradicciones por estudiante)
-    imp.registros.forEach(r => { const raw = r.studentId ? State.rawStudents.find(x => sameId(x.id, r.studentId)) : null; r.control = raw && this.ascControl ? this.ascControl(raw, { total: r.total, meses: r.meses }) : []; });
+    imp.registros.forEach(r => { const raw = r.studentId ? State.rawStudents.find(x => sameId(x.id, r.studentId)) : null; r.control = raw && r.carga && this.ascControl ? this.ascControl(r.dias ? { ...raw, diasTotales: r.dias } : raw, { total: r.total, meses: r.meses }) : []; });
     const nCtl = imp.registros.filter(r => r.control.length).length;
     const nuevos = imp.registros.filter(r => r.estado === 'nuevo').length;
     const otro = imp.registros.filter(r => r.estado === 'otroCurso').length;
     const idsExcel = new Set(imp.registros.filter(r => r.studentId).map(r => r.studentId));
     const ausentes = destino ? State.rawStudents.filter(x => x.status !== 'blocked' && N(this.courseNameOf(x)) === N(destino) && !idsExcel.has(String(x.id))) : [];
     imp.ausentes = ausentes.map(x => String(x.id));
-    const tag = (r, i) => r.cambioRut ? `<div class="chips">${chip('Cambió de RUN', 'warn', 'refresh-cw')}</div><span class="cell-sub">Antes: ${esc(r.cambioRut.rutAnterior || 'sin RUN')} · ${esc(r.cambioRut.nombreActual)}</span><select class="input input--sm" aria-label="Qué hacer con el cambio de RUN" onchange="app.attCambioRut(${i}, this.value)"><option value="mismo" ${r.cambioRut.modo === 'mismo' ? 'selected' : ''}>Es el mismo: actualizar su RUN</option><option value="nuevo" ${r.cambioRut.modo === 'nuevo' ? 'selected' : ''}>Es otro: crear uno nuevo</option></select>` : r.estado === 'nuevo' ? chip('Nuevo: se agregará', 'warn') : r.estado === 'otroCurso' ? chip(`En ${r.cursoActual || 'otro curso'}`, 'plan') : chip('Registrado', 'conv');
-    const opt = (id, k, n, tone, text, help) => `<label class="check check--card" data-tone="${tone}"><input type="checkbox" id="${id}" ${n === 0 ? 'disabled' : imp.opts[k] ? 'checked' : ''} onchange="State.attendanceImport.opts.${k}=this.checked"><span><strong>${text}</strong><span class="cell-sub">${help}</span></span></label>`;
+    const tag = (r, i) => r.cambioRut ? `<div class="chips">${chip('Cambió de RUN', 'warn', 'refresh-cw')}</div><span class="cell-sub">Antes: ${esc(r.cambioRut.rutAnterior || 'sin RUN')} · ${esc(r.cambioRut.nombreActual)}</span><select class="input input--sm" aria-label="Qué hacer con el cambio de RUN" onchange="app.attCambioRut(${i}, this.value)"><option value="mismo" ${r.cambioRut.modo === 'mismo' ? 'selected' : ''}>Es el mismo: actualizar su RUN</option><option value="nuevo" ${r.cambioRut.modo === 'nuevo' ? 'selected' : ''}>Es otra persona</option></select>${r.carga ? '' : chip('No se carga', 'neutral')}` : r.estado === 'nuevo' ? chip(r.carga ? 'Nuevo: se agregará' : 'No está en la lista: no se carga', r.carga ? 'warn' : 'neutral') : r.estado === 'otroCurso' ? chip(`En ${r.cursoActual || 'otro curso'}${r.carga ? ': se cambiará' : ': no se carga'}`, r.carga ? 'plan' : 'neutral') : r.estado === 'retirado' ? chip('Retirado: no se carga', 'neutral') : chip('En la lista', 'conv');
+    const opt = (id, k, n, tone, text, help) => `<label class="check check--card" data-tone="${tone}"><input type="checkbox" id="${id}" ${n === 0 ? 'disabled' : imp.opts[k] ? 'checked' : ''} onchange="State.attendanceImport.opts.${k}=this.checked; app.renderAttendanceImport()"><span><strong>${text}</strong><span class="cell-sub">${help}</span></span></label>`;
 
     const excelCourse = ALL_COURSES.find(c => N(c) === N(imp.cursoExcel));
     const mismatch = imp.origen && excelCourse && N(excelCourse) !== N(imp.origen);
@@ -169,13 +181,14 @@ Object.assign(app, {
     el('attendance-import-content').innerHTML += `
       <div class="stats stats--5">
         <div class="stat"><span class="stat__num num">${imp.registros.length}</span><span class="stat__label">En el Excel</span></div>
-        <div class="stat" data-tone="conv"><span class="stat__num num">${imp.registros.length - nuevos}</span><span class="stat__label">Registrados</span></div>
-        <div class="stat" data-tone="warn"><span class="stat__num num">${nuevos}</span><span class="stat__label">Nuevos</span></div>
+        <div class="stat" data-tone="conv"><span class="stat__num num">${imp.registros.filter(r => r.carga).length}</span><span class="stat__label">Se cargarán</span></div>
+        <div class="stat" data-tone="warn"><span class="stat__num num">${nuevos}</span><span class="stat__label">No están en la lista</span></div>
         <div class="stat" data-tone="plan"><span class="stat__num num">${otro}</span><span class="stat__label">En otro curso</span></div>
-        <div class="stat" data-tone="obs"><span class="stat__num num">${imp.registros.reduce((a, r) => a + r.total, 0)}</span><span class="stat__label">Total inasistencias</span></div>
+        <div class="stat" data-tone="obs"><span class="stat__num num">${imp.registros.filter(r => r.carga).reduce((a, r) => a + r.total, 0)}</span><span class="stat__label">Inasistencias a cargar</span></div>
       </div>
       ${fieldHtml(`Curso de destino${imp.cursoExcel ? ` (en el Excel: ${esc(imp.cursoExcel)})` : ''}`, `<select id="att-import-course" class="input" onchange="State.attendanceImport.curso=this.value; app.renderAttendanceImport()"><option value="">Seleccione</option>${options(ALL_COURSES, imp.curso)}</select>`)}
-      <h4>Actualización de la nómina del curso</h4>
+      <p class="entry__note entry__note--info">${ico('list-checks')}<span>Se cargan <strong>solo los estudiantes que están en la lista del curso</strong> en la plataforma. Los demás del archivo no se tocan, salvo que lo marque aquí abajo.</span></p>
+      <h4>Actualización de la lista del curso (opcional)</h4>
       <div class="grid-3">
         ${opt('att-import-create', 'crear', nuevos, 'warn', `Agregar ${nuevos} estudiante(s) nuevo(s)`, 'Se crean con el RUT y el nombre del Excel.')}
         ${opt('att-import-move', 'mover', otro, 'plan', `Cambiar de curso a ${otro} estudiante(s)`, 'Hoy figuran en otro curso del sistema.')}
@@ -183,10 +196,10 @@ Object.assign(app, {
       </div>
       ${ausentes.length ? `<p class="note">${ico('user-minus')}Registrados en ${esc(destino)} que no aparecen en el Excel: ${ausentes.map(x => esc(x.name || 'Sin nombre')).join(', ')}.</p>` : ''}
       ${this.ascBanner ? this.ascBanner(nCtl, imp.revisado, 'State.attendanceImport.revisado=this.checked') : ''}
-      <p class="muted small">Revise los datos antes de guardar. Se reemplazan las inasistencias anteriores de cada estudiante por las de este archivo. El porcentaje del Excel no se utiliza.</p>
+      <p class="muted small">Revise los datos antes de guardar. Se reemplazan las inasistencias anteriores de cada estudiante por las de este archivo.${imp.registros.some(r => r.dias) ? ' La asistencia se calcula con los días de clases que tuvo cada estudiante, según el «% Inas.» del informe.' : ''}</p>
       <div class="table-wrap"><table class="table table--dense">
-        <thead><tr><th class="t-num">N°</th><th>Estudiante</th>${MESES.map(m => `<th class="t-num">${m}</th>`).join('')}<th class="t-num">Total</th><th>Estado</th><th>Control</th></tr></thead>
-        <tbody>${imp.registros.map((r, i) => `<tr><td class="t-num num">${i + 1}</td><td><span class="cell-title">${esc(r.nombre)}</span><span class="cell-sub num">${esc(r.rutOriginal)}</span></td>${MESES.map(m => `<td class="t-num num" data-level="${r.meses[m] >= 5 ? 'high' : r.meses[m] > 0 ? 'low' : 'none'}">${r.meses[m]}</td>`).join('')}<td class="t-num num"><strong>${r.total}</strong></td><td>${tag(r, i)}</td><td class="small">${this.ascCeldaHtml ? this.ascCeldaHtml(r, `(v => { State.attendanceImport.registros[${i}].omitir = v; })`) : ''}</td></tr>`).join('')}</tbody>
+        <thead><tr><th class="t-num">N°</th><th>Estudiante</th>${MESES.map(m => `<th class="t-num">${m}</th>`).join('')}<th class="t-num">Total</th><th class="t-num">Asistencia</th><th>Estado</th><th>Control</th></tr></thead>
+        <tbody>${imp.registros.map((r, i) => `<tr><td class="t-num num">${i + 1}</td><td><span class="cell-title">${esc(r.nombre)}</span><span class="cell-sub num">${esc(r.rutOriginal)}</span></td>${MESES.map(m => `<td class="t-num num" data-level="${r.meses[m] >= 5 ? 'high' : r.meses[m] > 0 ? 'low' : 'none'}">${r.meses[m]}</td>`).join('')}<td class="t-num num"><strong>${r.total}</strong></td><td class="t-num num">${r.dias ? `${pctES((100 - r.total / r.dias * 100).toFixed(1))} %` : '-'}</td><td>${tag(r, i)}</td><td class="small">${this.ascCeldaHtml ? this.ascCeldaHtml(r, `(v => { State.attendanceImport.registros[${i}].omitir = v; })`) : ''}</td></tr>`).join('')}</tbody>
       </table></div>`;
     icons();
   },
@@ -200,8 +213,9 @@ Object.assign(app, {
     const ops = [];
     let actualizados = 0, creados = 0, movidos = 0, retirados = 0, omitidos = 0, cambiosRut = 0;
     imp.registros.forEach(r => {
-      if (r.omitir) { omitidos++; return; }
+      if (r.omitir || !r.carga) { omitidos++; return; }
       const datos = { inasistencias: r.total, inasistenciasMensuales: r.meses, inasistenciasActualizadas: hoy, inasistenciasFuente: imp.archivo };
+      if (r.dias) datos.diasTotales = r.dias;
       if (r.studentId) {
         if (r.cambioRut && r.cambioRut.modo === 'mismo') { const est0 = State.rawStudents.find(x => sameId(x.id, r.studentId)); if (est0) { Object.assign(datos, this.fmCambiosRut({ rut: r.rutOriginal }, est0)); cambiosRut++; } }
         if (imp.opts.mover && r.estado === 'otroCurso') { Object.assign(datos, { curso, courseId: curso, status: 'active' }); movidos++; }
@@ -219,8 +233,8 @@ Object.assign(app, {
     if (movidos) partes.push(`Cambiados de curso: ${movidos}`);
     if (retirados) partes.push(`Retirados: ${retirados}`);
     if (cambiosRut) partes.push(`RUN actualizado (el anterior quedó guardado): ${cambiosRut}`);
-    if (omitidos) partes.push(`Omitidos: ${omitidos}`);
-    notice({ type: 'success', title: 'Nómina e inasistencias guardadas', items: partes });
+    if (omitidos) partes.push(`No cargados (no están en la lista o se omitieron): ${omitidos}`);
+    notice({ type: 'success', title: 'Inasistencias guardadas', items: partes });
     State.attendanceImport = null;
     State.filterCourse = curso;
     setTimeout(() => this.navigate('students'), 0);
